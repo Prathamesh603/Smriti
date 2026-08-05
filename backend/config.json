@@ -1,0 +1,36 @@
+{
+  "app_name": "smriti",
+  "version": "0.1.0",
+  "server": {
+    "host": "127.0.0.1",
+    "port": 8080
+  },
+  "storage": {
+    "db_path": "data/memory.db",
+    "faiss_index_path": "data/index.faiss",
+    "vectors_map_path": "data/vectors.json"
+  },
+  "embedding": {
+    "model": "all-MiniLM-L6-v2",
+    "dimension": 384
+  },
+  "search": {
+    "keyword_weight": 0.5,
+    "semantic_weight": 0.5,
+    "default_top_k": 20
+  },
+  "storage": {
+    "store_raw_data": true,
+    "store_raw_log": false,
+    "auto_summary": true,
+    "retention_days": 365
+  },
+  "sources": {
+    "chatgpt": { "enabled": true },
+    "claude": { "enabled": true },
+    "gemini": { "enabled": true },
+    "x": { "enabled": false },
+    "email": { "enabled": false },
+    "vscode": { "enabled": false }
+  }
+}
