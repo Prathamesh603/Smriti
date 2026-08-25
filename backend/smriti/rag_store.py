@@ -14,7 +14,8 @@ import os
 from pathlib import Path
 from typing import List, Dict, Optional, Tuple
 
-BASE_DIR = Path(__file__).parent.parent.parent / "data"
+from smriti.paths import data_dir
+BASE_DIR = data_dir()
 CHROMA_PATH = str(BASE_DIR / "chroma_rag")
 
 # Pre-load embedding model at import time so it's ready for first tool call

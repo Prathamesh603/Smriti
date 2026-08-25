@@ -11,15 +11,29 @@ from pydantic import BaseModel
 from dotenv import load_dotenv
 from groq import Groq
 
-load_dotenv()
-
-BASE_DIR = Path(__file__).parent.parent
+from smriti.paths import backend_dir
+BASE_DIR = backend_dir()
 CONFIG_PATH = BASE_DIR / "config.json"
+
+load_dotenv(BASE_DIR / ".env")
 
 app = FastAPI(title="Smriti", version="0.1.0")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:1420", "http://localhost", "chrome-extension://*"],
+    allow_origins=["http://localhost:1420", "http://localhost"],
+    # allow_origins matches exact strings only (no wildcards), so the
+    # extension + dashboard origins go through the regex instead:
+    #   - any chrome-extension:// id (32 chars of a-p)
+    #   - the content-script pages (X / Twitter / Gmail) — MV3 content
+    #     scripts fetch with the page's origin, so these must be allowed
+    #   - local dev servers (Vite 5173, Tauri 1420)
+    allow_origin_regex=(
+        r"^chrome-extension://[a-p]{32}$"
+        r"|^https://(x\.com|twitter\.com|mail\.google\.com)$"
+        r"|^http://(localhost|127\.0\.0\.1|tauri\.localhost):(5173|1420)?$"
+        r"|^http://tauri\.localhost$"
+        r"|^tauri://localhost$"
+    ),
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -27,6 +41,24 @@ app.add_middleware(
 
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 groq_client = Groq(api_key=GROQ_API_KEY) if GROQ_API_KEY else None
+
+
+def apply_groq_key(key: str) -> None:
+    """Activate a Groq key at runtime and persist it to backend/.env."""
+    global GROQ_API_KEY, groq_client
+    os.environ["GROQ_API_KEY"] = key
+    GROQ_API_KEY = key
+    groq_client = Groq(api_key=key)
+
+    env_path = BASE_DIR / ".env"
+    lines = []
+    if env_path.exists():
+        lines = [
+            l for l in env_path.read_text(encoding="utf-8").splitlines()
+            if l.strip() and not l.strip().startswith("GROQ_API_KEY=")
+        ]
+    lines.append(f"GROQ_API_KEY={key}")
+    env_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 class StoreRequest(BaseModel):
@@ -117,7 +149,7 @@ Rules:
 
     try:
         response = groq_client.chat.completions.create(
-            model=os.getenv("SUMMARY_MODEL", "llama-3.3-70b-versatile"),
+            model=os.getenv("SUMMARY_MODEL", "openai/gpt-oss-120b"),
             messages=[{"role": "user", "content": prompt}],
             temperature=0.3,
             max_tokens=300
@@ -256,21 +288,35 @@ def store_content(req: StoreRequest):
         try:
             from smriti.chunker import chunk_text
             from smriti.rag_store import RAGStore
-            
+
             chunks = chunk_text(content, chunk_size=800, chunk_overlap=200)
             rag = RAGStore()
             rag.add_chunks(memory_id, source, chunks)
             indexed = True
         except Exception as exc:
             print(f"Embedding skipped for {memory_id}: {exc}")
-    
+
+    # Temporal entity-graph: extract entities/triples so memories become
+    # associative. Best-effort; a failure here never loses the raw memory.
+    graph_indexed = False
+    try:
+        from smriti.extraction import extract_knowledge
+        from smriti.memory_graph import MemoryGraph
+
+        kg = extract_knowledge(req.url, req.title or "", content[:3000], memory["summary"])
+        stats = MemoryGraph(db).ingest(memory_id, timestamp, kg)
+        graph_indexed = stats["entities"] > 0
+    except Exception as exc:
+        print(f"Graph extraction skipped for {memory_id}: {exc}")
+
     return {
         "id": memory_id,
         "source": source,
         "status": "stored",
         "summary": memory["summary"],
         "tags": memory["tags"],
-        "indexed": indexed
+        "indexed": indexed,
+        "graph_indexed": graph_indexed
     }
 
 
@@ -359,3 +405,77 @@ def get_facets(time_filter: str = "all", start_time: Optional[str] = None, end_t
     """List every source and tag with counts for fast agent-side filtering."""
     from smriti.database import Database
     return Database().get_facets(time_filter, start_time, end_time)
+
+
+@app.get("/api/graph/facts/{name}")
+def get_facts(name: str, as_of: Optional[str] = None):
+    """Temporal facts about an entity. Pass as_of (ISO datetime) for time-travel:
+    only facts that were valid at that moment."""
+    from smriti.database import Database
+    from smriti.memory_graph import MemoryGraph
+    facts = MemoryGraph(Database()).facts_about(name, as_of)
+    return {"entity": name, "as_of": as_of, "count": len(facts), "facts": facts}
+
+
+@app.get("/api/graph/overview")
+def get_graph_overview(limit: int = 60):
+    """Top entities + edges between them for graph visualization."""
+    from smriti.database import Database
+    from smriti.memory_graph import MemoryGraph
+    limit = min(max(limit, 5), 150)
+    return MemoryGraph(Database()).overview(limit)
+
+
+@app.get("/api/graph/related/{memory_id}")
+def get_related(memory_id: str, limit: int = 10):
+    """Spreading activation: memories associated via shared entities."""
+    from smriti.database import Database
+    from smriti.memory_graph import MemoryGraph
+    db = Database()
+    if not db.get_memory(memory_id):
+        raise HTTPException(status_code=404, detail="Memory not found")
+    related = MemoryGraph(db).related_memories([memory_id], limit=limit)
+    return {"memory_id": memory_id, "count": len(related),
+            "results": [_memory_preview(item) | {"assoc_score": item["_assoc_score"]} for item in related]}
+
+
+# ── First-run product setup ─────────────────────────────────────────────
+
+class GroqKeyRequest(BaseModel):
+    key: str
+
+
+class ConfigureAgentsRequest(BaseModel):
+    ids: List[str]
+
+
+@app.get("/api/setup/status")
+def setup_status():
+    from smriti import setup_service
+    return setup_service.status()
+
+
+@app.post("/api/setup/groq-key")
+def setup_groq_key(req: GroqKeyRequest):
+    """Validate the key against Groq, then activate + persist it."""
+    key = req.key.strip()
+    if not key:
+        raise HTTPException(status_code=400, detail="Key is empty")
+    try:
+        Groq(api_key=key).models.list()
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Groq rejected this key: {exc}")
+    apply_groq_key(key)
+    return {"ok": True}
+
+
+@app.get("/api/setup/agents")
+def setup_agents_list():
+    from smriti import setup_service
+    return {"agents": setup_service.list_agents()}
+
+
+@app.post("/api/setup/agents")
+def setup_agents_configure(req: ConfigureAgentsRequest):
+    from smriti import setup_service
+    return {"results": setup_service.configure_agents(req.ids)}

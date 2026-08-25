@@ -1,171 +1,201 @@
 import React, { useState, useEffect } from 'react';
-import { FolderKanban, Tag as TagIcon, Sparkles, MessageSquare, Globe, Video, Mail, FileText, Code } from 'lucide-react';
+import { FolderKanban, Tag as TagIcon, MessageSquare, Globe, Video, Mail, FileText, Code, Sparkles } from 'lucide-react';
+
+interface SourceFacet { source: string; count: number }
+interface TagFacet { tag: string; count: number }
 
 interface VaultViewProps {
   onTagSelect: (tag: string) => void;
 }
 
+const SOURCE_META: Record<string, { label: string; icon: any; color: string }> = {
+  chatgpt: { label: 'AI Conversations', icon: MessageSquare, color: 'var(--accent)' },
+  claude: { label: 'AI Conversations', icon: MessageSquare, color: 'var(--accent)' },
+  gemini: { label: 'AI Conversations', icon: MessageSquare, color: 'var(--accent)' },
+  web: { label: 'Web & Articles', icon: Globe, color: 'var(--accent)' },
+  x: { label: 'X / Twitter', icon: Sparkles, color: 'var(--accent)' },
+  youtube: { label: 'Video & Media', icon: Video, color: 'var(--accent)' },
+  email: { label: 'Emails', icon: Mail, color: 'var(--accent)' },
+  vscode: { label: 'Code Sessions', icon: Code, color: 'var(--accent)' },
+};
+
+function getSourceDetails(source: string) {
+  return (
+    SOURCE_META[source] || { label: source.toUpperCase(), icon: FileText, color: 'var(--accent)' }
+  );
+}
+
 export const VaultView: React.FC<VaultViewProps> = ({ onTagSelect }) => {
-  const [facets, setFacets] = useState<{ sources: { [key: string]: number }; tags: { [key: string]: number } }>({
-    sources: {},
-    tags: {}
-  });
+  const [sources, setSources] = useState<SourceFacet[]>([]);
+  const [tags, setTags] = useState<TagFacet[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const fetchFacets = async () => {
-    setLoading(true);
-    try {
-      const res = await fetch('http://127.0.0.1:8080/api/facets');
-      const data = await res.json();
-      setFacets(data || { sources: {}, tags: {} });
-    } catch {
-      setFacets({ sources: {}, tags: {} });
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
-    fetchFacets();
+    (async () => {
+      try {
+        const res = await fetch('http://127.0.0.1:8000/api/facets');
+        const data = await res.json();
+        // API returns arrays of {source,count} / {tag,count}
+        setSources(Array.isArray(data?.sources) ? data.sources : []);
+        setTags(Array.isArray(data?.tags) ? data.tags : []);
+      } catch {
+        setSources([]);
+        setTags([]);
+      } finally {
+        setLoading(false);
+      }
+    })();
   }, []);
 
-  const getSourceDetails = (source: string) => {
-    const s = source.toLowerCase();
-    if (s.includes('chatgpt') || s.includes('claude') || s.includes('gemini')) {
-      return { label: 'AI Conversations', icon: MessageSquare, color: '#10b981', gradient: 'linear-gradient(135deg, rgba(16,185,129,0.2), rgba(6,182,212,0.1))' };
-    }
-    if (s.includes('web')) {
-      return { label: 'Web Bookmarks & Articles', icon: Globe, color: '#6366f1', gradient: 'linear-gradient(135deg, rgba(99,102,241,0.2), rgba(139,92,246,0.1))' };
-    }
-    if (s.includes('vscode')) {
-      return { label: 'VS Code & Tech Sessions', icon: Code, color: '#eab308', gradient: 'linear-gradient(135deg, rgba(234,179,8,0.2), rgba(245,158,11,0.1))' };
-    }
-    if (s.includes('youtube')) {
-      return { label: 'YouTube & Media Transcripts', icon: Video, color: '#ef4444', gradient: 'linear-gradient(135deg, rgba(239,68,68,0.2), rgba(236,72,153,0.1))' };
-    }
-    if (s.includes('email')) {
-      return { label: 'Emails & Communications', icon: Mail, color: '#ec4899', gradient: 'linear-gradient(135deg, rgba(236,72,153,0.2), rgba(139,92,246,0.1))' };
-    }
-    return { label: `${source.toUpperCase()} Collection`, icon: FileText, color: '#a78bfa', gradient: 'linear-gradient(135deg, rgba(139,92,246,0.2), rgba(99,102,241,0.1))' };
-  };
+  // group sources into categories (chatgpt+claude+gemini -> one card etc.)
+  const grouped = new Map<string, { label: string; icon: any; color: string; count: number }>();
+  for (const s of sources) {
+    const meta = getSourceDetails(s.source);
+    const key = `${meta.label}-${meta.color}`;
+    const existing = grouped.get(key);
+    if (existing) existing.count += s.count;
+    else grouped.set(key, { label: meta.label, icon: meta.icon, color: meta.color, count: s.count });
+  }
+  const cards = [...grouped.entries()].sort((a, b) => b[1].count - a[1].count);
 
   return (
-    <div style={{ padding: '24px', maxWidth: '1000px', margin: '0 auto', width: '100%' }}>
+    <div style={{ padding: '28px 32px', maxWidth: '1080px', margin: '0 auto', width: '100%' }}>
       {/* Header */}
-      <div style={{ marginBottom: '28px' }}>
-        <h2 style={{ fontSize: '20px', fontWeight: 700, fontFamily: 'var(--font-heading)', color: '#fff' }}>
-          Knowledge Vault
+      <div style={{ marginBottom: '32px' }}>
+        <h2 className="brand-mark" style={{ fontSize: '27px', color: 'var(--text-primary)' }}>
+          Knowledge <span className="gradient-text">Vault</span>
         </h2>
-        <p style={{ fontSize: '12px', color: '#9ca3af' }}>
-          Organized by source categories and semantic tag clusters
+        <p style={{ fontSize: '13px', color: 'var(--text-secondary)', marginTop: '4px' }}>
+          Everything you've remembered, organized by where it came from
         </p>
       </div>
 
-      {/* Source Category Grid */}
-      <div style={{ marginBottom: '36px' }}>
-        <h3 style={{ fontSize: '14px', fontWeight: 600, color: '#f3f4f6', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <FolderKanban size={16} color="#f59e0b" /> Source Collections
-        </h3>
+      {loading && (
+        <p style={{ fontSize: '13px', color: 'var(--text-tertiary)' }}>Loading vault…</p>
+      )}
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '16px' }}>
-          {Object.entries(facets.sources).map(([srcName, count]) => {
-            const details = getSourceDetails(srcName);
-            const Icon = details.icon;
+      {/* Source Collections */}
+      {!loading && cards.length > 0 && (
+        <div style={{ marginBottom: '40px' }}>
+          <h3 style={{
+            fontSize: '12px', fontWeight: 600, color: 'var(--text-tertiary)',
+            textTransform: 'uppercase', letterSpacing: '0.07em',
+            marginBottom: '14px', display: 'flex', alignItems: 'center', gap: '7px'
+          }}>
+            <FolderKanban size={14} /> Collections
+          </h3>
 
-            return (
-              <div
-                key={srcName}
-                className="glass-panel glass-panel-hover"
-                style={{
-                  padding: '20px',
-                  background: details.gradient,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '16px',
-                  cursor: 'pointer'
-                }}
-              >
-                <div
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))', gap: '14px' }}>
+            {cards.map(([key, c]) => {
+              const Icon = c.icon;
+              return (
+                <button
+                  key={key}
+                  onClick={() => onTagSelect('')}
+                  className="glass-panel glass-panel-hover"
                   style={{
-                    width: '44px',
-                    height: '44px',
-                    borderRadius: '12px',
-                    background: 'rgba(0, 0, 0, 0.3)',
+                    padding: '18px',
                     display: 'flex',
                     alignItems: 'center',
-                    justifyContent: 'center',
-                    color: details.color,
-                    border: `1px solid ${details.color}40`
+                    gap: '14px',
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                    fontFamily: 'inherit'
                   }}
                 >
-                  <Icon size={22} />
-                </div>
-
-                <div>
-                  <h4 style={{ fontSize: '14px', fontWeight: 600, color: '#fff', marginBottom: '2px' }}>
-                    {details.label}
-                  </h4>
-                  <span style={{ fontSize: '12px', color: '#9ca3af' }}>
-                    {count} memories stored
-                  </span>
-                </div>
-              </div>
-            );
-          })}
+                  <div
+                    style={{
+                      width: '42px',
+                      height: '42px',
+                      borderRadius: '12px',
+                      background: `color-mix(in srgb, ${c.color} 14%, transparent)`,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      color: c.color,
+                      flexShrink: 0
+                    }}
+                  >
+                    <Icon size={20} />
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <h4 style={{ fontSize: '13.5px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {c.label}
+                    </h4>
+                    <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+                      {c.count.toLocaleString()} memories
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
         </div>
-      </div>
+      )}
 
-      {/* Tag Cloud Matrix */}
-      <div>
-        <h3 style={{ fontSize: '14px', fontWeight: 600, color: '#f3f4f6', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <TagIcon size={16} color="#ec4899" /> Semantic Tag Matrix
-        </h3>
+      {/* Tags */}
+      {!loading && tags.length > 0 && (
+        <div>
+          <h3 style={{
+            fontSize: '12px', fontWeight: 600, color: 'var(--text-tertiary)',
+            textTransform: 'uppercase', letterSpacing: '0.07em',
+            marginBottom: '14px', display: 'flex', alignItems: 'center', gap: '7px'
+          }}>
+            <TagIcon size={14} /> Topics
+          </h3>
 
-        <div 
-          className="glass-panel"
-          style={{ padding: '24px', display: 'flex', flexWrap: 'wrap', gap: '10px' }}
-        >
-          {Object.entries(facets.tags).map(([tagName, count]) => (
-            <button
-              key={tagName}
-              onClick={() => onTagSelect(tagName)}
-              style={{
-                padding: '6px 12px',
-                borderRadius: '8px',
-                border: '1px solid rgba(139, 92, 246, 0.25)',
-                background: 'rgba(139, 92, 246, 0.1)',
-                color: '#a78bfa',
-                fontSize: '12px',
-                fontFamily: 'var(--font-mono)',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px',
-                transition: 'all 0.2s ease'
-              }}
-            >
-              #{tagName}
-              <span 
+          <div className="glass-panel" style={{ padding: '20px', display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+            {tags.map((t) => (
+              <button
+                key={t.tag}
+                onClick={() => onTagSelect(t.tag)}
                 style={{
-                  fontSize: '10px',
-                  background: 'rgba(0,0,0,0.4)',
-                  padding: '1px 6px',
+                  padding: '6px 12px',
                   borderRadius: '9999px',
-                  color: '#d1d5db'
+                  border: '1px solid var(--border-subtle)',
+                  background: 'var(--bg-card-hover)',
+                  color: 'var(--text-secondary)',
+                  fontSize: '12px',
+                  fontWeight: 500,
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  transition: 'all 0.15s ease'
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.borderColor = 'var(--pink-border)';
+                  e.currentTarget.style.color = 'var(--pink-strong)';
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.borderColor = 'var(--border-subtle)';
+                  e.currentTarget.style.color = 'var(--text-secondary)';
                 }}
               >
-                {count}
-              </span>
-            </button>
-          ))}
-
-          {Object.keys(facets.tags).length === 0 && !loading && (
-            <span style={{ fontSize: '13px', color: '#6b7280' }}>
-              No tag facets found yet. Tags are auto-generated when saving memories!
-            </span>
-          )}
+                #{t.tag}
+                <span style={{
+                  fontSize: '10px',
+                  background: 'var(--border-subtle)',
+                  padding: '1px 6px',
+                  borderRadius: '9999px',
+                  color: 'var(--text-tertiary)'
+                }}>
+                  {t.count}
+                </span>
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
+
+      {!loading && cards.length === 0 && tags.length === 0 && (
+        <div className="glass-panel" style={{ padding: '48px', textAlign: 'center' }}>
+          <FolderKanban size={28} color="var(--text-tertiary)" />
+          <p style={{ marginTop: '12px', fontSize: '13px', color: 'var(--text-secondary)' }}>
+            Your vault is empty. Save something with the extension or press ⌘K.
+          </p>
+        </div>
+      )}
     </div>
   );
 };

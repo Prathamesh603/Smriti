@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
-import { 
-  ExternalLink, 
-  Copy, 
-  Trash2, 
-  Check, 
-  Code, 
-  Tag as TagIcon, 
-  Calendar, 
+import {
+  ExternalLink,
+  Copy,
+  Trash2,
+  Check,
+  Code,
+  Tag as TagIcon,
+  Calendar,
   Star,
   MessageSquare,
   Globe,
@@ -34,11 +34,11 @@ interface MemoryCardProps {
   onViewDetails?: (id: string) => void;
 }
 
-export const MemoryCard: React.FC<MemoryCardProps> = ({ 
-  memory, 
-  onTagClick, 
+export const MemoryCard: React.FC<MemoryCardProps> = ({
+  memory,
+  onTagClick,
   onDelete,
-  onViewDetails 
+  onViewDetails
 }) => {
   const [copied, setCopied] = useState(false);
 
@@ -70,8 +70,8 @@ export const MemoryCard: React.FC<MemoryCardProps> = ({
   };
 
   return (
-    <div 
-      className="glass-panel"
+    <div
+      className="glass-panel anim-rise"
       onClick={() => onViewDetails?.(memory.id)}
       style={{
         padding: '16px 18px',
@@ -80,18 +80,18 @@ export const MemoryCard: React.FC<MemoryCardProps> = ({
         gap: '10px',
         cursor: 'pointer',
         position: 'relative',
-        background: 'rgba(255, 255, 255, 0.02)',
-        border: '1px solid rgba(255, 255, 255, 0.06)',
+        background: 'var(--bg-card)',
+        border: '1px solid var(--border-subtle)',
         borderRadius: '10px',
         transition: 'all 0.15s ease'
       }}
       onMouseEnter={(e) => {
-        e.currentTarget.style.background = 'rgba(255, 255, 255, 0.04)';
-        e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.1)';
+        e.currentTarget.style.background = 'var(--bg-input)';
+        e.currentTarget.style.borderColor = 'var(--border-hover)';
       }}
       onMouseLeave={(e) => {
-        e.currentTarget.style.background = 'rgba(255, 255, 255, 0.02)';
-        e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.06)';
+        e.currentTarget.style.background = 'var(--bg-card)';
+        e.currentTarget.style.borderColor = 'var(--border-subtle)';
       }}
     >
       {/* Card Top Row */}
@@ -100,7 +100,7 @@ export const MemoryCard: React.FC<MemoryCardProps> = ({
           <span style={{
             fontSize: '11px',
             fontWeight: 500,
-            color: '#a0a0a0',
+            color: 'var(--text-secondary)',
             display: 'flex',
             alignItems: 'center',
             gap: '4px'
@@ -108,28 +108,28 @@ export const MemoryCard: React.FC<MemoryCardProps> = ({
             {getSourceIcon(memory.source)}
             {memory.source}
           </span>
-          <span style={{ fontSize: '11px', color: '#555' }}>
+          <span style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>
             {formatDate(memory.timestamp)}
           </span>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           {memory.importance !== undefined && (
-            <span 
+            <span
               style={{
                 fontSize: '10px',
                 fontWeight: 600,
-                color: memory.importance >= 0.7 ? '#f59e0b' : '#666',
+                color: memory.importance >= 0.7 ? 'var(--pink-strong)' : 'var(--text-tertiary)',
                 display: 'flex',
                 alignItems: 'center',
                 gap: '3px',
                 padding: '2px 6px',
                 borderRadius: '4px',
-                background: memory.importance >= 0.7 ? 'rgba(245, 158, 11, 0.1)' : 'rgba(255, 255, 255, 0.04)',
-                border: '1px solid rgba(255,255,255,0.06)'
+                background: memory.importance >= 0.7 ? 'var(--pink-soft)' : 'var(--bg-input)',
+                border: '1px solid var(--border-subtle)'
               }}
             >
-              <Star size={10} fill={memory.importance >= 0.7 ? '#f59e0b' : 'none'} />
+              <Star size={10} fill={memory.importance >= 0.7 ? 'var(--pink-strong)' : 'none'} />
               {(memory.importance * 10).toFixed(1)}
             </span>
           )}
@@ -141,7 +141,7 @@ export const MemoryCard: React.FC<MemoryCardProps> = ({
               style={{
                 background: 'transparent',
                 border: 'none',
-                color: '#555',
+                color: 'var(--text-tertiary)',
                 cursor: 'pointer',
                 padding: '3px',
                 borderRadius: '4px',
@@ -149,10 +149,10 @@ export const MemoryCard: React.FC<MemoryCardProps> = ({
                 alignItems: 'center',
                 transition: 'color 0.15s ease'
               }}
-              onMouseEnter={(e) => e.currentTarget.style.color = '#ededed'}
-              onMouseLeave={(e) => e.currentTarget.style.color = '#555'}
+              onMouseEnter={(e) => e.currentTarget.style.color = 'var(--text-primary)'}
+              onMouseLeave={(e) => e.currentTarget.style.color = 'var(--text-tertiary)'}
             >
-              {copied ? <Check size={13} color="#10b981" /> : <Copy size={13} />}
+              {copied ? <Check size={13} color="var(--success)" /> : <Copy size={13} />}
             </button>
 
             {onDelete && (
@@ -165,7 +165,7 @@ export const MemoryCard: React.FC<MemoryCardProps> = ({
                 style={{
                   background: 'transparent',
                   border: 'none',
-                  color: '#555',
+                  color: 'var(--text-tertiary)',
                   cursor: 'pointer',
                   padding: '3px',
                   borderRadius: '4px',
@@ -173,8 +173,8 @@ export const MemoryCard: React.FC<MemoryCardProps> = ({
                   alignItems: 'center',
                   transition: 'color 0.15s ease'
                 }}
-                onMouseEnter={(e) => e.currentTarget.style.color = '#ef4444'}
-                onMouseLeave={(e) => e.currentTarget.style.color = '#555'}
+                onMouseEnter={(e) => e.currentTarget.style.color = 'var(--danger)'}
+                onMouseLeave={(e) => e.currentTarget.style.color = 'var(--text-tertiary)'}
               >
                 <Trash2 size={13} />
               </button>
@@ -185,10 +185,10 @@ export const MemoryCard: React.FC<MemoryCardProps> = ({
 
       {/* Card Title & Summary */}
       <div>
-        <h3 style={{ fontSize: '14px', fontWeight: 500, color: '#ededed', marginBottom: '4px', lineHeight: 1.4 }}>
+        <h3 style={{ fontSize: '14px', fontWeight: 500, color: 'var(--text-primary)', marginBottom: '4px', lineHeight: 1.4 }}>
           {memory.title || 'Untitled Memory'}
         </h3>
-        <p style={{ fontSize: '12px', color: '#666', lineHeight: 1.5 }}>
+        <p style={{ fontSize: '12px', color: 'var(--text-tertiary)', lineHeight: 1.5 }}>
           {memory.summary}
         </p>
       </div>
@@ -205,8 +205,8 @@ export const MemoryCard: React.FC<MemoryCardProps> = ({
               }}
               style={{
                 fontSize: '10px',
-                color: '#8b5cf6',
-                background: 'rgba(139, 92, 246, 0.08)',
+                color: 'var(--pink-strong)',
+                background: 'var(--pink-soft)',
                 padding: '1px 6px',
                 borderRadius: '4px',
                 fontFamily: 'var(--font-mono)',
@@ -214,7 +214,7 @@ export const MemoryCard: React.FC<MemoryCardProps> = ({
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '2px',
-                border: '1px solid rgba(139, 92, 246, 0.1)'
+                border: '1px solid var(--pink-border)'
               }}
             >
               #{tag}

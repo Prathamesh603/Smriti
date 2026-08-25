@@ -23,7 +23,7 @@ export const SpotlightModal: React.FC<SpotlightModalProps> = ({
   const [searchResults, setSearchResults] = useState<Memory[]>([]);
   const [loading, setLoading] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-  
+
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -61,7 +61,7 @@ export const SpotlightModal: React.FC<SpotlightModalProps> = ({
   const executeSearch = async () => {
     setLoading(true);
     try {
-      const res = await fetch('http://127.0.0.1:8080/api/search', {
+      const res = await fetch('http://127.0.0.1:8000/api/search', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ query, source: 'all', time_filter: 'all', top_k: 8 })
@@ -82,7 +82,7 @@ export const SpotlightModal: React.FC<SpotlightModalProps> = ({
     setStatusMsg(null);
 
     try {
-      const res = await fetch('http://127.0.0.1:8080/api/store-from-url', {
+      const res = await fetch('http://127.0.0.1:8000/api/store-from-url', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url: urlInput.trim() })
@@ -109,7 +109,7 @@ export const SpotlightModal: React.FC<SpotlightModalProps> = ({
     setStatusMsg(null);
 
     try {
-      const res = await fetch('http://127.0.0.1:8080/api/store', {
+      const res = await fetch('http://127.0.0.1:8000/api/store', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -143,7 +143,7 @@ export const SpotlightModal: React.FC<SpotlightModalProps> = ({
       style={{
         position: 'fixed',
         inset: 0,
-        backgroundColor: 'rgba(0, 0, 0, 0.75)',
+        backgroundColor: 'var(--backdrop)',
         backdropFilter: 'blur(16px)',
         zIndex: 9999,
         display: 'flex',
@@ -162,19 +162,19 @@ export const SpotlightModal: React.FC<SpotlightModalProps> = ({
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden',
-          border: '1px solid rgba(255, 255, 255, 0.15)',
-          boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.7)'
+          border: '1px solid var(--border-active)',
+          boxShadow: 'var(--shadow-pop)'
         }}
       >
         {/* Modal Tabs Header */}
-        <div 
+        <div
           style={{
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
             padding: '12px 18px',
-            borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
-            background: 'rgba(0, 0, 0, 0.2)'
+            borderBottom: '1px solid var(--border-hover)',
+            background: 'var(--bg-inset)'
           }}
         >
           <div style={{ display: 'flex', gap: '8px' }}>
@@ -184,8 +184,8 @@ export const SpotlightModal: React.FC<SpotlightModalProps> = ({
                 padding: '6px 14px',
                 borderRadius: '8px',
                 border: 'none',
-                background: activeTab === 'search' ? 'rgba(139, 92, 246, 0.2)' : 'transparent',
-                color: activeTab === 'search' ? '#a78bfa' : '#9ca3af',
+                background: activeTab === 'search' ? 'var(--accent-soft)' : 'transparent',
+                color: activeTab === 'search' ? 'var(--accent-strong)' : 'var(--text-secondary)',
                 fontSize: '13px',
                 fontWeight: 600,
                 cursor: 'pointer',
@@ -203,8 +203,8 @@ export const SpotlightModal: React.FC<SpotlightModalProps> = ({
                 padding: '6px 14px',
                 borderRadius: '8px',
                 border: 'none',
-                background: activeTab === 'url' ? 'rgba(6, 182, 212, 0.2)' : 'transparent',
-                color: activeTab === 'url' ? '#38bdf8' : '#9ca3af',
+                background: activeTab === 'url' ? 'var(--accent-soft)' : 'transparent',
+                color: activeTab === 'url' ? 'var(--accent-strong)' : 'var(--text-secondary)',
                 fontSize: '13px',
                 fontWeight: 600,
                 cursor: 'pointer',
@@ -222,8 +222,8 @@ export const SpotlightModal: React.FC<SpotlightModalProps> = ({
                 padding: '6px 14px',
                 borderRadius: '8px',
                 border: 'none',
-                background: activeTab === 'note' ? 'rgba(245, 158, 11, 0.2)' : 'transparent',
-                color: activeTab === 'note' ? '#fbbf24' : '#9ca3af',
+                background: activeTab === 'note' ? 'var(--accent-soft)' : 'transparent',
+                color: activeTab === 'note' ? 'var(--accent-strong)' : 'var(--text-secondary)',
                 fontSize: '13px',
                 fontWeight: 600,
                 cursor: 'pointer',
@@ -241,7 +241,7 @@ export const SpotlightModal: React.FC<SpotlightModalProps> = ({
             style={{
               background: 'transparent',
               border: 'none',
-              color: '#6b7280',
+              color: 'var(--text-tertiary)',
               cursor: 'pointer'
             }}
           >
@@ -252,15 +252,15 @@ export const SpotlightModal: React.FC<SpotlightModalProps> = ({
         {/* Tab Body */}
         <div style={{ padding: '20px', flex: 1, overflowY: 'auto' }}>
           {statusMsg && (
-            <div 
+            <div
               style={{
                 padding: '10px 14px',
                 borderRadius: '8px',
                 fontSize: '13px',
                 marginBottom: '16px',
-                background: statusMsg.type === 'success' ? 'rgba(16, 185, 129, 0.15)' : 'rgba(239, 68, 68, 0.15)',
-                color: statusMsg.type === 'success' ? '#34d399' : '#f87171',
-                border: `1px solid ${statusMsg.type === 'success' ? 'rgba(16, 185, 129, 0.3)' : 'rgba(239, 68, 68, 0.3)'}`,
+                background: statusMsg.type === 'success' ? 'color-mix(in srgb, var(--success) 12%, transparent)' : 'color-mix(in srgb, var(--danger) 12%, transparent)',
+                color: statusMsg.type === 'success' ? 'var(--success)' : 'var(--danger)',
+                border: `1px solid ${statusMsg.type === 'success' ? 'color-mix(in srgb, var(--success) 30%, transparent)' : 'color-mix(in srgb, var(--danger) 30%, transparent)'}`,
                 display: 'flex',
                 alignItems: 'center',
                 gap: '8px'
@@ -274,7 +274,7 @@ export const SpotlightModal: React.FC<SpotlightModalProps> = ({
           {activeTab === 'search' && (
             <div>
               <div style={{ position: 'relative', marginBottom: '16px' }}>
-                <Search size={18} style={{ position: 'absolute', left: '14px', top: '14px', color: '#6b7280' }} />
+                <Search size={18} style={{ position: 'absolute', left: '14px', top: '14px', color: 'var(--text-tertiary)' }} />
                 <input
                   ref={inputRef}
                   type="text"
@@ -284,16 +284,16 @@ export const SpotlightModal: React.FC<SpotlightModalProps> = ({
                   style={{
                     width: '100%',
                     padding: '12px 14px 12px 42px',
-                    background: 'rgba(255, 255, 255, 0.05)',
-                    border: '1px solid rgba(255, 255, 255, 0.12)',
+                    background: 'var(--bg-input)',
+                    border: '1px solid var(--border-hover)',
                     borderRadius: '10px',
-                    color: '#fff',
+                    color: 'var(--text-primary)',
                     fontSize: '14px',
                     outline: 'none'
                   }}
                 />
                 {loading && (
-                  <Loader2 size={18} className="spin" style={{ position: 'absolute', right: '14px', top: '14px', color: '#8b5cf6' }} />
+                  <Loader2 size={18} className="spin" style={{ position: 'absolute', right: '14px', top: '14px', color: 'var(--accent-strong)' }} />
                 )}
               </div>
 
@@ -309,7 +309,7 @@ export const SpotlightModal: React.FC<SpotlightModalProps> = ({
                   />
                 ))}
                 {query.trim() && searchResults.length === 0 && !loading && (
-                  <div style={{ textAlign: 'center', color: '#6b7280', padding: '30px' }}>
+                  <div style={{ textAlign: 'center', color: 'var(--text-tertiary)', padding: '30px' }}>
                     No memories found matching "{query}"
                   </div>
                 )}
@@ -319,7 +319,7 @@ export const SpotlightModal: React.FC<SpotlightModalProps> = ({
 
           {activeTab === 'url' && (
             <form onSubmit={handleStoreUrl} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              <label style={{ fontSize: '13px', color: '#9ca3af' }}>
+              <label style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
                 Enter web page URL to scrape, summarize & index:
               </label>
               <input
@@ -332,10 +332,10 @@ export const SpotlightModal: React.FC<SpotlightModalProps> = ({
                 style={{
                   width: '100%',
                   padding: '12px 14px',
-                  background: 'rgba(255, 255, 255, 0.05)',
-                  border: '1px solid rgba(255, 255, 255, 0.12)',
+                  background: 'var(--bg-input)',
+                  border: '1px solid var(--border-hover)',
                   borderRadius: '10px',
-                  color: '#fff',
+                  color: 'var(--text-primary)',
                   fontSize: '14px',
                   outline: 'none'
                 }}
@@ -347,7 +347,7 @@ export const SpotlightModal: React.FC<SpotlightModalProps> = ({
                   padding: '10px 18px',
                   borderRadius: '8px',
                   border: 'none',
-                  background: 'linear-gradient(135deg, #06b6d4, #6366f1)',
+                  background: 'var(--accent-solid)',
                   color: '#fff',
                   fontWeight: 600,
                   fontSize: '13px',
@@ -375,10 +375,10 @@ export const SpotlightModal: React.FC<SpotlightModalProps> = ({
                 style={{
                   width: '100%',
                   padding: '10px 14px',
-                  background: 'rgba(255, 255, 255, 0.05)',
-                  border: '1px solid rgba(255, 255, 255, 0.12)',
+                  background: 'var(--bg-input)',
+                  border: '1px solid var(--border-hover)',
                   borderRadius: '10px',
-                  color: '#fff',
+                  color: 'var(--text-primary)',
                   fontSize: '14px',
                   outline: 'none'
                 }}
@@ -392,10 +392,10 @@ export const SpotlightModal: React.FC<SpotlightModalProps> = ({
                 style={{
                   width: '100%',
                   padding: '12px 14px',
-                  background: 'rgba(255, 255, 255, 0.05)',
-                  border: '1px solid rgba(255, 255, 255, 0.12)',
+                  background: 'var(--bg-input)',
+                  border: '1px solid var(--border-hover)',
                   borderRadius: '10px',
-                  color: '#fff',
+                  color: 'var(--text-primary)',
                   fontSize: '14px',
                   outline: 'none',
                   resize: 'none',
@@ -409,7 +409,7 @@ export const SpotlightModal: React.FC<SpotlightModalProps> = ({
                   padding: '10px 18px',
                   borderRadius: '8px',
                   border: 'none',
-                  background: 'linear-gradient(135deg, #f59e0b, #ec4899)',
+                  background: 'var(--accent-solid)',
                   color: '#fff',
                   fontWeight: 600,
                   fontSize: '13px',

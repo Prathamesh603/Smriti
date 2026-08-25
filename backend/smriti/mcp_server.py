@@ -12,9 +12,9 @@ load_dotenv()
 mcp = FastMCP("smriti")
 
 from smriti.database import Database
-from smriti.rag_store import RAGStore  # Pre-loads embedding model at startup
 
-BASE_DIR = Path(__file__).parent.parent
+from smriti.paths import backend_dir
+BASE_DIR = backend_dir()
 CONFIG_PATH = BASE_DIR / "config.json"
 
 db = Database()
@@ -141,6 +141,21 @@ def smriti_info() -> str:
             "name": "rag_retrieve",
             "description": "RAG-based retrieval for detailed content from specific memories. Use when user asks to explore a memory in detail. Chunks large content by default; returns full raw_data if content is small. Supports filtering by memory_ids or source.",
             "params": "query, memory_ids, source, top_k"
+        },
+        {
+            "name": "memory_facts",
+            "description": "Temporal knowledge-graph facts about an entity (person/project/tool). Supports time-travel via as_of to see what was true at a past moment.",
+            "params": "entity, as_of"
+        },
+        {
+            "name": "memory_related",
+            "description": "Associative recall: memories connected to a given memory via shared entities. Use to explore related context.",
+            "params": "memory_id, limit"
+        },
+        {
+            "name": "memory_graph_overview",
+            "description": "Top entities and edges from the temporal knowledge graph, ranked by connectivity. Use to discover entities before calling memory_facts.",
+            "params": "limit"
         }
     ]
     
@@ -152,8 +167,8 @@ def smriti_info() -> str:
 
     info = {
         "name": "Smriti",
-        "version": config.get("version", "0.1.0"),
-        "description": "Local memory system for AI agents. Stores, indexes, and retrieves memories from conversations, web pages, emails, and other sources. Supports keyword search (FTS5) and optional semantic search via ChromaDB (RAG with chunked content).",
+        "version": config.get("version", "0.2.0"),
+        "description": "Local memory system for AI agents with a human-style temporal knowledge graph. Stores, indexes, and retrieves memories from conversations, web pages, emails, and other sources. Search is salience-ranked (recency decay x recall frequency) plus associative graph expansion. Entities/facts are extracted automatically; facts are temporal (superseded facts keep their history, queryable via memory_facts as_of time-travel).",
         "embedding_model": config.get("embedding", {}).get("model", "all-MiniLM-L6-v2"),
         "semantic_search_enabled": os.getenv("SMRITI_SEMANTIC_SEARCH", "0") == "1",
         "enabled_sources": enabled_sources,
@@ -163,7 +178,8 @@ def smriti_info() -> str:
             "searching": "Use memory_search for keyword queries, memory_list for browsing, memory_get for full memory details.",
             "storing": "Use memory_add to save notes. Set importance (0-1) and tags for better organization.",
             "filtering": "All search/list tools support time_filter (today, yesterday, last_7_days, last_30_days, this_week, last_week, this_month, last_month), source, tags, and min_importance.",
-            "workflow": "1) smriti_info or memory_facets to discover -> 2) memory_search or memory_list to find -> 3) rag_retrieve for detailed chunks -> 4) memory_get for full content -> 5) memory_add to save results"
+            "workflow": "1) smriti_info or memory_facets to discover -> 2) memory_search or memory_list to find -> 3) rag_retrieve for detailed chunks -> 4) memory_get for full content -> 5) memory_add to save results",
+            "graph": "For questions about people/projects/tools and how facts changed over time, use memory_facts (e.g. 'where does X work now' or 'what was true in March'). Use memory_related after finding one relevant memory to pull in associated context."
         }
     }
     
@@ -329,7 +345,17 @@ def memory_add(
         "word_count": len(content.split()), "importance": float(importance)
     }
     db.insert_memory(memory)
-    
+
+    # Temporal entity-graph ingestion (best-effort, never blocks storage)
+    try:
+        from smriti.extraction import extract_knowledge
+        from smriti.memory_graph import MemoryGraph
+        kg = extract_knowledge("mcp://agent", memory["title"], content[:3000], memory["summary"])
+        MemoryGraph(db).ingest(memory_id, memory["timestamp"], kg)
+    except Exception as exc:
+        import sys
+        print(f"[smriti] graph extraction failed for {memory_id}: {exc}", file=sys.stderr)
+
     if os.getenv("SMRITI_SEMANTIC_SEARCH", "0") == "1":
         try:
             from smriti.chunker import chunk_text
@@ -523,6 +549,42 @@ def rag_retrieve(
         "mode": "rag_chunked",
         "note": "Content retrieved via chunk embeddings. Use memory_get for full raw_data."
     })
+
+
+@mcp.tool()
+def memory_facts(entity: str, as_of: str = None) -> str:
+    """Temporal knowledge-graph facts about an entity (person, project, tool).
+    Pass as_of (ISO datetime) for time-travel: only facts valid at that moment.
+    Without as_of, returns currently-valid facts plus superseded history."""
+    from smriti.memory_graph import MemoryGraph
+    facts = MemoryGraph(db).facts_about(entity, as_of)
+    if not facts:
+        return response({"entity": entity, "as_of": as_of, "facts": [],
+                         "note": "No graph facts known. Try memory_search instead."})
+    return response({"entity": entity, "as_of": as_of, "count": len(facts), "facts": facts})
+
+
+@mcp.tool()
+def memory_related(memory_id: str, limit: int = 10) -> str:
+    """Associative recall: memories connected to this one via shared entities
+    ("this reminded me of..."). Use after memory_get to explore context."""
+    from smriti.memory_graph import MemoryGraph
+    limit = min(limit, 30)
+    related = MemoryGraph(db).related_memories([memory_id], limit=limit)
+    if not db.get_memory(memory_id):
+        return response({"error": "Memory not found"})
+    results = [preview(r) | {"assoc_score": r["_assoc_score"]} for r in related]
+    return response({"memory_id": memory_id, "count": len(results), "results": results})
+
+
+@mcp.tool()
+def memory_graph_overview(limit: int = 60) -> str:
+    """Top entities and the edges between them from the temporal knowledge graph.
+    Use to discover what people/projects/tools exist in memory before calling
+    memory_facts. Nodes include type, degree, and episode counts."""
+    from smriti.memory_graph import MemoryGraph
+    limit = min(max(limit, 5), 150)
+    return response(MemoryGraph(db).overview(limit))
 
 
 if __name__ == "__main__":

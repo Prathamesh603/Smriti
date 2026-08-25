@@ -6,7 +6,9 @@ from datetime import datetime, timedelta
 from typing import Optional, List, Dict, Any
 from contextlib import contextmanager
 
-BASE_DIR = Path(__file__).parent.parent.parent / "data"
+from smriti.paths import data_dir
+
+BASE_DIR = data_dir()
 DB_PATH = BASE_DIR / "memory.db"
 
 
@@ -96,6 +98,48 @@ class Database:
             conn.execute("CREATE INDEX IF NOT EXISTS idx_source_timestamp ON memories(source, timestamp)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_tags ON memories(tags)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_importance ON memories(importance)")
+
+            # Temporal entity-graph (human-style associative memory)
+            existing_cols = [r["name"] for r in conn.execute("PRAGMA table_info(memories)").fetchall()]
+            if "access_count" not in existing_cols:
+                conn.execute("ALTER TABLE memories ADD COLUMN access_count INTEGER DEFAULT 0")
+            if "last_accessed" not in existing_cols:
+                conn.execute("ALTER TABLE memories ADD COLUMN last_accessed TEXT")
+            if "consolidated_at" not in existing_cols:
+                conn.execute("ALTER TABLE memories ADD COLUMN consolidated_at TEXT")
+
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS entities (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT NOT NULL,
+                    norm_name TEXT UNIQUE NOT NULL,
+                    type TEXT DEFAULT 'concept',
+                    first_seen DATETIME,
+                    last_seen DATETIME
+                )
+            """)
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS edges (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    src_id INTEGER NOT NULL REFERENCES entities(id),
+                    dst_id INTEGER NOT NULL REFERENCES entities(id),
+                    relation TEXT NOT NULL,
+                    valid_from DATETIME NOT NULL,
+                    valid_to DATETIME,
+                    confidence REAL DEFAULT 1.0,
+                    source_memory_id TEXT
+                )
+            """)
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS episode_entities (
+                    memory_id TEXT NOT NULL,
+                    entity_id INTEGER NOT NULL REFERENCES entities(id),
+                    PRIMARY KEY (memory_id, entity_id)
+                )
+            """)
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_edges_src ON edges(src_id)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_edges_dst ON edges(dst_id)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_edges_open ON edges(src_id, dst_id, relation, valid_to)")
 
     def insert_memory(self, memory: Dict[str, Any]) -> str:
         with self.get_connection() as conn:
@@ -235,6 +279,45 @@ class Database:
                 f"SELECT * FROM memories WHERE id IN ({placeholders})", memory_ids
             ).fetchall()
             return [self._row_to_dict(row) for row in rows]
+
+    def touch_memories(self, memory_ids: List[str]) -> None:
+        """Strengthen memories on recall (frequency signal for salience scoring)."""
+        if not memory_ids:
+            return
+        now = datetime.utcnow().isoformat()
+        placeholders = ",".join("?" for _ in memory_ids)
+        with self.get_connection() as conn:
+            conn.execute(
+                f"""UPDATE memories
+                    SET access_count = COALESCE(access_count, 0) + 1,
+                        last_accessed = ?
+                    WHERE id IN ({placeholders})""",
+                [now] + memory_ids,
+            )
+
+    def unconsolidated(self, older_than: datetime, limit: int = 500) -> List[Dict[str, Any]]:
+        """Episodes old enough to be sleep-consolidated into semantic facts."""
+        with self.get_connection() as conn:
+            rows = conn.execute(
+                """SELECT * FROM memories
+                   WHERE consolidated_at IS NULL
+                     AND timestamp < ?
+                     AND source != 'consolidation'
+                   ORDER BY timestamp ASC LIMIT ?""",
+                (older_than.isoformat(), limit),
+            ).fetchall()
+            return [self._row_to_dict(row) for row in rows]
+
+    def mark_consolidated(self, memory_ids: List[str]) -> None:
+        if not memory_ids:
+            return
+        now = datetime.utcnow().isoformat()
+        placeholders = ",".join("?" for _ in memory_ids)
+        with self.get_connection() as conn:
+            conn.execute(
+                f"UPDATE memories SET consolidated_at = ? WHERE id IN ({placeholders})",
+                [now] + memory_ids,
+            )
 
     def delete_memory(self, memory_id: str) -> bool:
         with self.get_connection() as conn:

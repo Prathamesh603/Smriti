@@ -46,8 +46,8 @@ export const MascotWidget: React.FC<MascotWidgetProps> = ({ state, onClick, comp
         alignItems: 'center',
         gap: '10px',
         padding: compact ? '4px 8px' : '8px 14px',
-        background: 'rgba(255, 255, 255, 0.04)',
-        border: '1px solid rgba(255, 255, 255, 0.08)',
+        background: 'var(--bg-input)',
+        border: '1px solid var(--border-hover)',
         borderRadius: '24px',
         cursor: onClick ? 'pointer' : 'default',
         backdropFilter: 'blur(12px)',
@@ -82,16 +82,16 @@ export const MascotWidget: React.FC<MascotWidgetProps> = ({ state, onClick, comp
 
       {!compact && (
         <div style={{ display: 'flex', flexDirection: 'column' }}>
-          <span style={{ fontSize: '12px', fontWeight: 600, color: '#f3f4f6' }}>
+          <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-primary)' }}>
             Smriti Companion
           </span>
-          <span style={{ fontSize: '10px', color: '#9ca3af', display: 'flex', alignItems: 'center', gap: '4px' }}>
+          <span style={{ fontSize: '10px', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '4px' }}>
             <span 
               style={{
                 width: '6px',
                 height: '6px',
                 borderRadius: '50%',
-                backgroundColor: state === 'error' ? '#ef4444' : state === 'typing' || state === 'processing' ? '#f59e0b' : '#10b981'
+                backgroundColor: state === 'error' ? 'var(--danger)' : state === 'typing' || state === 'processing' ? 'var(--warn)' : 'var(--success)'
               }}
             />
             {getStatusLabel()}
