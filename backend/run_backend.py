@@ -1,7 +1,7 @@
 """Smriti sidecar entry point.
 
 Dual mode:
-  smriti-backend.exe          → HTTP API server on 127.0.0.1:8000
+  smriti-backend.exe          → HTTP API server on 127.0.0.1:18473
   smriti-backend.exe --mcp    → stdio MCP server for AI agents
 """
 import sys
@@ -16,7 +16,10 @@ def main() -> None:
     import os
     import uvicorn
     from smriti.main import app
-    port = int(os.getenv("SMRITI_PORT", "8000"))
+    # 18473: deliberately uncommon so it never collides with dev servers,
+    # tutorials or other apps on a user's machine. Keep in sync with
+    # frontend/src/api.ts and frontend/src-tauri/src/main.rs.
+    port = int(os.getenv("SMRITI_PORT", "18473"))
     uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")
 
 

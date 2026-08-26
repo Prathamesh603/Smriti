@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Default capability for the main Smriti window. Custom commands (extension_path, open_in_explorer) need no extra permissions; core:default covers window/event basics.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

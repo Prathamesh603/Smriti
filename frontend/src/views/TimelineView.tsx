@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Filter, RefreshCw, Layers, Calendar, Sparkles } from 'lucide-react';
 import { MemoryCard, Memory } from '../components/MemoryCard';
+import { API_BASE } from '../api';
 
 interface TimelineViewProps {
   onTagClick?: (tag: string) => void;
@@ -35,7 +36,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
   const fetchMemories = async () => {
     setLoading(true);
     try {
-      const res = await fetch('http://127.0.0.1:8000/api/list', {
+      const res = await fetch(`${API_BASE}/api/list`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

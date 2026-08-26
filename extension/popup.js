@@ -1,4 +1,4 @@
-const API_BASE = "http://127.0.0.1:8000/api";
+const API_BASE = "http://127.0.0.1:18473/api";
 const DASHBOARD_URL = "http://127.0.0.1:5173";
 let currentUrl = "";
 let currentTitle = "";
@@ -59,7 +59,7 @@ function updateStatus(connected) {
     statusEl.className = "status-bar disconnected";
     statusText.textContent = "Smriti server not running";
     document.getElementById("pageTitle").textContent = "Start the backend to capture pages";
-    document.getElementById("urlDisplay").textContent = "python -m smriti.main  ·  port 8000";
+    document.getElementById("urlDisplay").textContent = "python run_backend.py  ·  port 18473";
   }
 }
 

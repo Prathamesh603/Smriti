@@ -38,18 +38,23 @@ Thumbs.db
 
 # Tauri
 frontend/src-tauri/target/
-frontend/src-tauri/build/
+frontend/src-tauri/gen/schemas/
 frontend/src-tauri/rust-toolchain
+
+# Desktop bundle payloads (staged by scripts/build-desktop.ps1, never committed).
+# The dirs themselves stay tracked via .gitkeep so a fresh clone compiles.
+frontend/src-tauri/resources/backend/*
+frontend/src-tauri/resources/extension/*
+!frontend/src-tauri/resources/backend/.gitkeep
+!frontend/src-tauri/resources/extension/.gitkeep
+backend/build-dist/
+frontend/src-tauri/app-icon.png
 
 # pytest
 .pytest_cache/
 
 # Logs
 *.log
-
-# Tauri
-src-tauri/
-target/
 
 # Distribution
 *.tar.gz

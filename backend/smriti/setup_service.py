@@ -142,6 +142,10 @@ def configure_agents(ids: List[str]) -> List[Dict[str, Any]]:
 
 def status() -> Dict[str, Any]:
     return {
+        # Identity marker: the desktop shell probes this endpoint to confirm
+        # that whatever answers on our port is actually Smriti before reusing
+        # it — never adopt a foreign server that happens to squat the port.
+        "app": "smriti",
         "has_api_key": bool(os.getenv("GROQ_API_KEY")),
         "mode": "desktop" if is_frozen() else "dev",
         "backend_dir": str(backend_dir().resolve()),

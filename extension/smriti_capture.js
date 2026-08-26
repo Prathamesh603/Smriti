@@ -5,7 +5,7 @@
   if (window.__smritiCaptureInstalled) return;
   window.__smritiCaptureInstalled = true;
 
-  const API = 'http://127.0.0.1:8000/api/store';
+  const API = 'http://127.0.0.1:18473/api/store';
   const LOGO_URL = chrome.runtime.getURL('logo.png');
 
   // ── Brand toast ────────────────────────────────────────────────

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Search, Link as LinkIcon, PlusCircle, X, Loader2, FileText, CheckCircle2 } from 'lucide-react';
 import { MemoryCard, Memory } from './MemoryCard';
+import { API_BASE } from '../api';
 
 interface SpotlightModalProps {
   isOpen: boolean;
@@ -61,7 +62,7 @@ export const SpotlightModal: React.FC<SpotlightModalProps> = ({
   const executeSearch = async () => {
     setLoading(true);
     try {
-      const res = await fetch('http://127.0.0.1:8000/api/search', {
+      const res = await fetch(`${API_BASE}/api/search`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ query, source: 'all', time_filter: 'all', top_k: 8 })
@@ -82,7 +83,7 @@ export const SpotlightModal: React.FC<SpotlightModalProps> = ({
     setStatusMsg(null);
 
     try {
-      const res = await fetch('http://127.0.0.1:8000/api/store-from-url', {
+      const res = await fetch(`${API_BASE}/api/store-from-url`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url: urlInput.trim() })
@@ -109,7 +110,7 @@ export const SpotlightModal: React.FC<SpotlightModalProps> = ({
     setStatusMsg(null);
 
     try {
-      const res = await fetch('http://127.0.0.1:8000/api/store', {
+      const res = await fetch(`${API_BASE}/api/store`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

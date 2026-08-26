@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { FolderKanban, Tag as TagIcon, MessageSquare, Globe, Video, Mail, FileText, Code, Sparkles } from 'lucide-react';
+import { API_BASE } from '../api';
 
 interface SourceFacet { source: string; count: number }
 interface TagFacet { tag: string; count: number }
@@ -33,7 +34,7 @@ export const VaultView: React.FC<VaultViewProps> = ({ onTagSelect }) => {
   useEffect(() => {
     (async () => {
       try {
-        const res = await fetch('http://127.0.0.1:8000/api/facets');
+        const res = await fetch(`${API_BASE}/api/facets`);
         const data = await res.json();
         // API returns arrays of {source,count} / {tag,count}
         setSources(Array.isArray(data?.sources) ? data.sources : []);
