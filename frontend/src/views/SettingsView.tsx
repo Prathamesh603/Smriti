@@ -1,0 +1,1249 @@
+import React, { useState, useEffect } from 'react';
+import {
+  KeyRound,
+  Bot,
+  Puzzle,
+  Check,
+  X,
+  Loader2,
+  FolderOpen,
+  RefreshCw,
+  Trash2,
+  AlertCircle,
+  Settings,
+  Eye,
+  EyeOff,
+  Save,
+  Globe,
+} from 'lucide-react';
+import { API_BASE } from '../api';
+
+const isTauri = '__TAURI_INTERNALS__' in window;
+
+interface AgentInfo {
+  id: string;
+  name: string;
+  config_path: string;
+  installed: boolean;
+  configured: boolean;
+}
+
+interface ConfigureResult {
+  id: string;
+  name: string;
+  ok: boolean;
+  already?: boolean;
+  error?: string;
+}
+
+const cardStyle: React.CSSProperties = {
+  background: 'var(--bg-card)',
+  border: '1px solid var(--border-subtle)',
+  borderRadius: '12px',
+  padding: '20px',
+};
+
+const btnPrimary: React.CSSProperties = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: '6px',
+  padding: '8px 14px',
+  borderRadius: '8px',
+  border: 'none',
+  background: 'var(--accent-solid)',
+  color: '#fff',
+  fontSize: '12.5px',
+  fontWeight: 600,
+  cursor: 'pointer',
+  fontFamily: 'inherit',
+  transition: 'all 0.15s ease',
+};
+
+const btnGhost: React.CSSProperties = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: '6px',
+  padding: '8px 14px',
+  borderRadius: '8px',
+  border: '1px solid var(--border-subtle)',
+  background: 'transparent',
+  color: 'var(--text-secondary)',
+  fontSize: '12.5px',
+  fontWeight: 500,
+  cursor: 'pointer',
+  fontFamily: 'inherit',
+  transition: 'all 0.15s ease',
+};
+
+const btnDanger: React.CSSProperties = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: '6px',
+  padding: '6px 12px',
+  borderRadius: '8px',
+  border: '1px solid color-mix(in srgb, var(--danger) 30%, transparent)',
+  background: 'color-mix(in srgb, var(--danger) 8%, transparent)',
+  color: 'var(--danger)',
+  fontSize: '12px',
+  fontWeight: 500,
+  cursor: 'pointer',
+  fontFamily: 'inherit',
+  transition: 'all 0.15s ease',
+};
+
+const inputStyle: React.CSSProperties = {
+  width: '100%',
+  padding: '10px 40px 10px 12px',
+  background: 'var(--bg-input)',
+  border: '1px solid var(--border-subtle)',
+  borderRadius: '8px',
+  color: 'var(--text-primary)',
+  fontSize: '13px',
+  outline: 'none',
+  fontFamily: 'var(--font-mono)',
+  transition: 'border-color 0.15s ease',
+};
+
+const AVAILABLE_PROVIDERS = [
+  { id: 'gemini', name: 'Google Gemini', type: 'api' },
+  { id: 'cohere', name: 'Cohere', type: 'api' },
+  { id: 'ollama', name: 'Ollama (Local)', type: 'local' },
+  { id: 'local', name: 'Local Model (torch)', type: 'local' },
+];
+
+export const SettingsView: React.FC = () => {
+  const [activeSection, setActiveSection] = useState<'api' | 'agents' | 'embedding' | 'extension'>('api');
+
+  // API Key state
+  const [apiKey, setApiKey] = useState('');
+  const [showKey, setShowKey] = useState(false);
+  const [keyState, setKeyState] = useState<'idle' | 'saving' | 'error' | 'success'>('idle');
+  const [keyError, setKeyError] = useState('');
+
+  // Embedding state
+  interface EmbeddingStatus {
+    provider: string;
+    model: string;
+    dimension: number;
+    semantic_search_enabled: boolean;
+    working: boolean;
+    error: string | null;
+    provider_info: any;
+  }
+  const [embStatus, setEmbStatus] = useState<EmbeddingStatus | null>(null);
+  const [embLoading, setEmbLoading] = useState(true);
+  const [embProvider, setEmbProvider] = useState('');
+  const [embApiKey, setEmbApiKey] = useState('');
+  const [embApiUrl, setEmbApiUrl] = useState('');
+  const [embKeyState, setEmbKeyState] = useState<'idle' | 'validating' | 'saving' | 'error' | 'success'>('idle');
+  const [embKeyError, setEmbKeyError] = useState('');
+  const [embSwitching, setEmbSwitching] = useState(false);
+  const [ollamaPulling, setOllamaPulling] = useState(false);
+  const [localInstalling, setLocalInstalling] = useState(false);
+  const [showSetupWizard, setShowSetupWizard] = useState(false);
+  const [selectedProvider, setSelectedProvider] = useState('');
+  const [setupStep, setSetupStep] = useState<'choose' | 'configure' | 'done'>('choose');
+  const [setupError, setSetupError] = useState('');
+
+  // Agent state
+  const [agents, setAgents] = useState<AgentInfo[]>([]);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [agentResults, setAgentResults] = useState<ConfigureResult[] | null>(null);
+  const [agentsBusy, setAgentsBusy] = useState(false);
+  const [removingAgent, setRemovingAgent] = useState<string | null>(null);
+
+  // Extension state
+  const [extPath, setExtPath] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (activeSection === 'api') {
+      fetch(`${API_BASE}/api/setup/status`)
+        .then((r) => r.json())
+        .then((s) => {
+          if (s.has_api_key) {
+            setApiKey('gsk_••••••••••••••••');
+            setKeyState('success');
+          } else {
+            setApiKey('');
+            setKeyState('idle');
+          }
+        })
+        .catch(() => setKeyState('idle'));
+    }
+  }, [activeSection]);
+
+  useEffect(() => {
+    if (activeSection === 'agents') {
+      fetch(`${API_BASE}/api/setup/agents`)
+        .then((r) => r.json())
+        .then((d) => {
+          const list: AgentInfo[] = d.agents || [];
+          setAgents(list);
+          setSelected(new Set(list.filter((a) => a.configured).map((a) => a.id)));
+          setAgentResults(null);
+        })
+        .catch(() => setAgents([]));
+    }
+  }, [activeSection]);
+
+  useEffect(() => {
+    if (activeSection === 'extension' && isTauri) {
+      (window as any).__TAURI_INTERNALS__.invoke('extension_path')
+        .then(setExtPath)
+        .catch(() => setExtPath(null));
+    }
+  }, [activeSection]);
+
+  useEffect(() => {
+    if (activeSection === 'extension' && !isTauri) {
+      fetch(`${API_BASE}/api/extension/path`)
+        .then((r) => r.json())
+        .then((data) => {
+          setExtPath(data.exists ? data.path : null);
+        })
+        .catch(() => setExtPath(null));
+    }
+  }, [activeSection]);
+
+  useEffect(() => {
+    if (activeSection === 'embedding') {
+      setEmbLoading(true);
+      fetch(`${API_BASE}/api/embedding/status`)
+        .then((r) => r.json())
+        .then((s) => {
+          setEmbStatus(s);
+          setEmbProvider(s.provider);
+          setEmbApiKey('');
+          setEmbApiUrl(s.provider_info?.install_command ? '' : '');
+          setEmbLoading(false);
+          if (!s.provider || s.provider === 'gemini') {
+            // First run - show setup wizard
+            setShowSetupWizard(true);
+          }
+        })
+        .catch(() => {
+          setEmbLoading(false);
+          setShowSetupWizard(true);
+        });
+    }
+  }, [activeSection]);
+
+  const updateApiKey = async () => {
+    setKeyState('saving');
+    setKeyError('');
+    try {
+      const res = await fetch(`${API_BASE}/api/setup/groq-key`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key: apiKey.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'Could not validate the key');
+      setKeyState('success');
+    } catch (err: any) {
+      setKeyState('error');
+      setKeyError(err.message || 'Something went wrong');
+    }
+  };
+
+  const configureAgents = async () => {
+    setAgentsBusy(true);
+    try {
+      const res = await fetch(`${API_BASE}/api/setup/agents`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids: [...selected] }),
+      });
+      const data = await res.json();
+      setAgentResults(data.results || []);
+      // Refresh agent list
+      const refreshRes = await fetch(`${API_BASE}/api/setup/agents`);
+      const refreshData = await refreshRes.json();
+      setAgents(refreshData.agents || []);
+      setSelected(new Set(refreshData.agents?.filter((a: AgentInfo) => a.configured).map((a: AgentInfo) => a.id) || []));
+    } catch {
+      setAgentResults([]);
+    } finally {
+      setAgentsBusy(false);
+    }
+  };
+
+  const removeAgent = async (agentId: string) => {
+    if (!window.confirm('Remove Smriti MCP configuration from this agent?')) return;
+    setRemovingAgent(agentId);
+    try {
+      const res = await fetch(`${API_BASE}/api/setup/agents/remove`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: agentId }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'Failed to remove agent');
+      // Refresh agent list
+      const refreshRes = await fetch(`${API_BASE}/api/setup/agents`);
+      const refreshData = await refreshRes.json();
+      setAgents(refreshData.agents || []);
+      setSelected(new Set(refreshData.agents?.filter((a: AgentInfo) => a.configured).map((a: AgentInfo) => a.id) || []));
+    } catch (err: any) {
+      alert(err.message || 'Failed to remove agent');
+    } finally {
+      setRemovingAgent(null);
+    }
+  };
+
+  const openExtensionFolder = async () => {
+    if (!extPath) return;
+    try {
+      await (window as any).__TAURI_INTERNALS__.invoke('open_in_explorer', { path: extPath });
+    } catch { /* noop */ }
+  };
+
+  const toggleAgent = (id: string) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  // ── Embedding handlers ──
+
+  const validateEmbeddingKey = async () => {
+    setEmbKeyState('validating');
+    setEmbKeyError('');
+    try {
+      const res = await fetch(`${API_BASE}/api/embedding/validate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          provider: embProvider,
+          api_key: embApiKey || null,
+          api_url: embApiUrl || null,
+        }),
+      });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || 'Validation failed');
+      setEmbKeyState('success');
+    } catch (err: any) {
+      setEmbKeyState('error');
+      setEmbKeyError(err.message || 'Validation failed');
+    }
+  };
+
+  const saveEmbeddingConfig = async () => {
+    setEmbKeyState('saving');
+    setEmbKeyError('');
+    try {
+      const res = await fetch(`${API_BASE}/api/embedding/config`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          provider: embProvider,
+          api_key: embApiKey || null,
+          api_url: embApiUrl || null,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'Failed to save config');
+      setEmbKeyState('success');
+      // Refresh status
+      const statusRes = await fetch(`${API_BASE}/api/embedding/status`);
+      const statusData = await statusRes.json();
+      setEmbStatus(statusData);
+    } catch (err: any) {
+      setEmbKeyState('error');
+      setEmbKeyError(err.message || 'Failed to save config');
+    }
+  };
+
+  const switchProvider = async (providerId: string) => {
+    setEmbSwitching(true);
+    setEmbProvider(providerId);
+    setEmbApiKey('');
+    setEmbApiUrl('');
+    setEmbKeyState('idle');
+    setEmbKeyError('');
+    setEmbSwitching(false);
+  };
+
+  const pullOllamaModel = async () => {
+    setOllamaPulling(true);
+    try {
+      const res = await fetch(`${API_BASE}/api/embedding/ollama-pull`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: 'nomic-embed-text', api_url: 'http://localhost:11434' }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'Failed to pull model');
+      // Save config after pull
+      await saveEmbeddingConfig();
+    } catch (err: any) {
+      setEmbKeyError(err.message || 'Failed to pull model');
+      setEmbKeyState('error');
+    } finally {
+      setOllamaPulling(false);
+    }
+  };
+
+  const installLocalModel = async () => {
+    setLocalInstalling(true);
+    try {
+      const res = await fetch(`${API_BASE}/api/embedding/install-local`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'Installation failed');
+      // Save config after install
+      await saveEmbeddingConfig();
+    } catch (err: any) {
+      setEmbKeyError(err.message || 'Installation failed');
+      setEmbKeyState('error');
+    } finally {
+      setLocalInstalling(false);
+    }
+  };
+
+  // Setup wizard handlers
+  const startSetup = (providerId: string) => {
+    setSelectedProvider(providerId);
+    setEmbProvider(providerId);
+    setEmbApiKey('');
+    setEmbApiUrl('');
+    setEmbKeyError('');
+    setSetupStep('configure');
+  };
+
+  const completeSetup = async () => {
+    try {
+      const res = await fetch(`${API_BASE}/api/embedding/config`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          provider: selectedProvider,
+          api_key: embApiKey || null,
+          api_url: embApiUrl || null,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'Failed to configure');
+      
+      if (selectedProvider === 'ollama') {
+        await pullOllamaModel();
+      } else if (selectedProvider === 'local') {
+        await installLocalModel();
+      } else {
+        await saveEmbeddingConfig();
+      }
+      
+      setShowSetupWizard(false);
+      setSetupStep('done');
+    } catch (err: any) {
+      setSetupError(err.message || 'Setup failed');
+    }
+  };
+
+  const navItems = [
+    { id: 'api' as const, label: 'API Key', icon: KeyRound },
+    { id: 'agents' as const, label: 'Agents', icon: Bot },
+    { id: 'embedding' as const, label: 'Embedding', icon: Globe },
+    { id: 'extension' as const, label: 'Extension', icon: Puzzle },
+  ];
+
+  return (
+    <div style={{ display: 'flex', height: '100%', overflow: 'hidden' }}>
+      {/* Settings Nav */}
+      <div style={{
+        width: '180px',
+        padding: '16px 12px',
+        borderRight: '1px solid var(--border-subtle)',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '4px',
+        flexShrink: 0,
+      }}>
+        <h3 style={{
+          fontSize: '11px',
+          fontWeight: 600,
+          color: 'var(--text-tertiary)',
+          textTransform: 'uppercase',
+          letterSpacing: '0.08em',
+          padding: '8px 8px 12px',
+        }}>
+          Settings
+        </h3>
+        {navItems.map((item) => {
+          const Icon = item.icon;
+          const isActive = activeSection === item.id;
+          return (
+            <button
+              key={item.id}
+              onClick={() => setActiveSection(item.id)}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                width: '100%',
+                padding: '8px 10px',
+                borderRadius: '8px',
+                border: 'none',
+                background: isActive ? 'var(--bg-card-hover)' : 'transparent',
+                color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
+                fontSize: '12.5px',
+                fontWeight: isActive ? 600 : 450,
+                cursor: 'pointer',
+                textAlign: 'left',
+                transition: 'all 0.12s ease',
+              }}
+              onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.background = 'var(--bg-card)'; }}
+              onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.background = 'transparent'; }}
+            >
+              <Icon size={14} color={isActive ? 'var(--brand)' : 'var(--text-tertiary)'} style={{ flexShrink: 0 }} />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Settings Content */}
+      <div style={{ flex: 1, overflowY: 'auto', padding: '24px' }}>
+        {/* ── API Key Section ── */}
+        {activeSection === 'api' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', maxWidth: '600px' }}>
+            <div>
+              <h2 style={{ fontSize: '18px', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '6px' }}>
+                API Key
+              </h2>
+              <p style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
+                Smriti uses Groq's free tier to summarize and tag memories. Your key stays on this machine.
+              </p>
+            </div>
+
+            <div style={cardStyle}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '14px' }}>
+                <div style={{
+                  width: 32, height: 32, borderRadius: 8,
+                  background: 'var(--accent-soft)',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  color: 'var(--accent-strong)',
+                }}>
+                  <KeyRound size={16} />
+                </div>
+                <div>
+                  <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>Groq API Key</div>
+                  <div style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>Used for summaries and entity extraction</div>
+                </div>
+              </div>
+
+              <div style={{ position: 'relative', marginBottom: '12px' }}>
+                <input
+                  type={showKey ? 'text' : 'password'}
+                  value={apiKey}
+                  onChange={(e) => { setApiKey(e.target.value); setKeyState('idle'); }}
+                  placeholder="gsk_..."
+                  disabled={keyState === 'success'}
+                  style={{ ...inputStyle, paddingRight: '80px', opacity: keyState === 'success' ? 0.6 : 1 }}
+                />
+                <button
+                  onClick={() => setShowKey((s) => !s)}
+                  style={{
+                    position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)',
+                    background: 'transparent', border: 'none', color: 'var(--text-tertiary)',
+                    fontSize: '11px', cursor: 'pointer', fontWeight: 600,
+                    display: 'flex', alignItems: 'center', gap: '4px',
+                  }}
+                >
+                  {showKey ? <EyeOff size={13} /> : <Eye size={13} />}
+                  {showKey ? 'HIDE' : 'SHOW'}
+                </button>
+              </div>
+
+              {keyState === 'error' && (
+                <div style={{
+                  padding: '10px 12px', borderRadius: '8px',
+                  background: 'color-mix(in srgb, var(--danger) 10%, transparent)',
+                  border: '1px solid color-mix(in srgb, var(--danger) 28%, transparent)',
+                  color: 'var(--danger)', fontSize: '12px',
+                  display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px',
+                }}>
+                  <AlertCircle size={14} />
+                  {keyError}
+                </div>
+              )}
+
+              {keyState === 'success' && (
+                <div style={{
+                  padding: '10px 12px', borderRadius: '8px',
+                  background: 'color-mix(in srgb, var(--success) 10%, transparent)',
+                  border: '1px solid color-mix(in srgb, var(--success) 28%, transparent)',
+                  color: 'var(--success)', fontSize: '12px',
+                  display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px',
+                }}>
+                  <Check size={14} />
+                  API key is configured
+                </div>
+              )}
+
+              <button
+                onClick={updateApiKey}
+                disabled={!apiKey.trim() || keyState === 'saving'}
+                style={{
+                  ...btnPrimary,
+                  opacity: !apiKey.trim() || keyState === 'saving' ? 0.5 : 1,
+                  cursor: !apiKey.trim() || keyState === 'saving' ? 'not-allowed' : 'pointer',
+                }}
+              >
+                {keyState === 'saving' ? <Loader2 size={14} className="spin" /> : <Save size={14} />}
+                {keyState === 'saving' ? 'Saving...' : 'Update Key'}
+              </button>
+
+              <a
+                href="https://console.groq.com/keys"
+                target="_blank"
+                rel="noreferrer"
+                style={{
+                  marginLeft: '10px',
+                  ...btnGhost,
+                }}
+              >
+                Get a free key
+              </a>
+            </div>
+          </div>
+        )}
+
+        {/* ── Agents Section ── */}
+        {activeSection === 'agents' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', maxWidth: '650px' }}>
+            <div>
+              <h2 style={{ fontSize: '18px', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '6px' }}>
+                AI Agents
+              </h2>
+              <p style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
+                Choose which AI agents should have access to your memory graph via MCP.
+              </p>
+            </div>
+
+            <div style={cardStyle}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '14px' }}>
+                <div style={{
+                  width: 32, height: 32, borderRadius: 8,
+                  background: 'var(--accent-soft)',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  color: 'var(--accent-strong)',
+                }}>
+                  <Bot size={16} />
+                </div>
+                <div>
+                  <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>Agent Configuration</div>
+                  <div style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>
+                    {agents.filter((a) => a.configured).length} configured · {agents.filter((a) => !a.configured && a.installed).length} available
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginBottom: '14px' }}>
+                {agents.length === 0 && (
+                  <p style={{ fontSize: '12.5px', color: 'var(--text-tertiary)' }}>
+                    No agents detected on this machine.
+                  </p>
+                )}
+                {agents.map((agent) => (
+                  <label
+                    key={agent.id}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '10px',
+                      padding: '10px 12px',
+                      borderRadius: '8px',
+                      cursor: agent.installed ? 'pointer' : 'default',
+                      background: agent.configured ? 'var(--accent-soft)' : 'var(--bg-inset)',
+                      border: `1px solid ${agent.configured ? 'var(--accent-border)' : 'var(--border-subtle)'}`,
+                      opacity: agent.installed ? 1 : 0.45,
+                      transition: 'all 0.15s ease',
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      disabled={!agent.installed || agent.configured}
+                      checked={agent.configured || (agent.installed && selected.has(agent.id))}
+                      onChange={() => agent.installed && !agent.configured && toggleAgent(agent.id)}
+                      style={{ accentColor: 'var(--accent-solid)', width: 15, height: 15 }}
+                    />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '7px' }}>
+                        {agent.name}
+                        {agent.configured && (
+                          <span style={{ fontSize: '10px', color: 'var(--success)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '3px' }}>
+                            <Check size={11} /> connected
+                          </span>
+                        )}
+                        {!agent.installed && (
+                          <span style={{ fontSize: '10px', color: 'var(--text-tertiary)', fontWeight: 500 }}>not detected</span>
+                        )}
+                      </div>
+                      <div style={{ fontSize: '10.5px', color: 'var(--text-tertiary)', fontFamily: 'var(--font-mono)', marginTop: '2px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {agent.config_path}
+                      </div>
+                    </div>
+                    {agent.configured && (
+                      <button
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          removeAgent(agent.id);
+                        }}
+                        disabled={removingAgent === agent.id}
+                        style={{
+                          ...btnDanger,
+                          opacity: removingAgent === agent.id ? 0.5 : 1,
+                          cursor: removingAgent === agent.id ? 'not-allowed' : 'pointer',
+                          flexShrink: 0,
+                        }}
+                        title="Remove MCP configuration"
+                      >
+                        {removingAgent === agent.id ? <Loader2 size={12} className="spin" /> : <Trash2 size={12} />}
+                        Remove
+                      </button>
+                    )}
+                  </label>
+                ))}
+              </div>
+
+              {agentResults && (
+                <div style={{
+                  padding: '12px',
+                  borderRadius: '8px',
+                  background: 'var(--bg-inset)',
+                  border: '1px solid var(--border-subtle)',
+                  marginBottom: '14px',
+                }}>
+                  {agentResults.map((r) => (
+                    <div key={r.id} style={{
+                      display: 'flex', alignItems: 'center', gap: '7px',
+                      padding: '4px 0',
+                      color: r.ok ? 'var(--success)' : 'var(--danger)',
+                      fontSize: '12px',
+                    }}>
+                      {r.ok ? <Check size={13} /> : <X size={13} />}
+                      <span style={{ color: 'var(--text-secondary)' }}>
+                        {r.ok
+                          ? `${r.name}${r.already ? ' was already connected' : ' — MCP added'}`
+                          : `${r.name} — failed: ${r.error}`}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <button
+                onClick={configureAgents}
+                disabled={agentsBusy || selected.size === 0}
+                style={{
+                  ...btnPrimary,
+                  opacity: agentsBusy || selected.size === 0 ? 0.5 : 1,
+                  cursor: agentsBusy || selected.size === 0 ? 'not-allowed' : 'pointer',
+                }}
+              >
+                {agentsBusy ? <Loader2 size={14} className="spin" /> : <Check size={14} />}
+                {agentsBusy ? 'Configuring...' : `Connect ${selected.size || ''} agent${selected.size === 1 ? '' : 's'}`}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* ── Embedding Section ── */}
+        {activeSection === 'embedding' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', maxWidth: '650px' }}>
+            <div>
+              <h2 style={{ fontSize: '18px', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '6px' }}>
+                Embedding Provider
+              </h2>
+              <p style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
+                Choose how Smriti generates embeddings for semantic search. You can switch providers anytime.
+              </p>
+            </div>
+
+            {/* Setup Wizard */}
+            {showSetupWizard && (
+              <div style={cardStyle}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '14px' }}>
+                  <div style={{
+                    width: 32, height: 32, borderRadius: 8,
+                    background: 'var(--accent-soft)',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    color: 'var(--accent-strong)',
+                  }}>
+                    <Settings size={16} />
+                  </div>
+                  <div>
+                    <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>Setup Embedding Provider</div>
+                    <div style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>Choose your preferred embedding source</div>
+                  </div>
+                </div>
+
+                {setupStep === 'choose' && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    {[
+                      { id: 'gemini', name: 'Google Gemini', desc: 'Free tier — 15 requests/min, no GPU needed', key: true, docs: 'https://aistudio.google.com/apikey', install: '' },
+                      { id: 'cohere', name: 'Cohere', desc: 'Free tier — 1,000 requests/month, no GPU needed', key: true, docs: 'https://dashboard.cohere.com/api-keys', install: '' },
+                      { id: 'ollama', name: 'Ollama (Local)', desc: 'Free, offline — runs on CPU. Requires Ollama installed.', key: false, docs: '', install: 'winget install Ollama.Ollama' },
+                      { id: 'local', name: 'Local Model (torch)', desc: 'Free, offline — requires ~2GB download of torch/transformers.', key: false, docs: '', install: 'pip install torch sentence-transformers' },
+                    ].map((p) => (
+                      <label
+                        key={p.id}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '10px',
+                          padding: '12px',
+                          borderRadius: '8px',
+                          cursor: 'pointer',
+                          background: embProvider === p.id ? 'var(--accent-soft)' : 'var(--bg-inset)',
+                          border: `1px solid ${embProvider === p.id ? 'var(--accent-border)' : 'var(--border-subtle)'}`,
+                          transition: 'all 0.15s ease',
+                        }}
+                        onClick={() => { setSelectedProvider(p.id); setEmbProvider(p.id); setEmbApiKey(''); setEmbApiUrl(''); setEmbKeyError(''); }}
+                      >
+                        <input
+                          type="radio"
+                          checked={embProvider === p.id}
+                          onChange={() => {}}
+                          style={{ accentColor: 'var(--accent-solid)', width: 15, height: 15 }}
+                        />
+                        <div style={{ flex: 1 }}>
+                          <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>{p.name}</div>
+                          <div style={{ fontSize: '11px', color: 'var(--text-tertiary)', marginTop: '2px' }}>{p.desc}</div>
+                          {p.key && p.docs && (
+                            <div style={{ fontSize: '10px', color: 'var(--text-tertiary)', marginTop: '2px' }}>
+                              Get key: <a href={p.docs} target="_blank" rel="noreferrer" style={{ color: 'var(--accent-strong)', textDecoration: 'none' }}>{p.docs}</a>
+                            </div>
+                          )}
+                          {p.install && (
+                            <div style={{ fontSize: '10px', color: 'var(--text-tertiary)', marginTop: '2px', fontFamily: 'var(--font-mono)' }}>
+                              {p.install}
+                            </div>
+                          )}
+                        </div>
+                      </label>
+                    ))}
+                    <button
+                      onClick={() => setSetupStep('configure')}
+                      disabled={!selectedProvider}
+                      style={{
+                        ...btnPrimary,
+                        opacity: !selectedProvider ? 0.5 : 1,
+                        cursor: !selectedProvider ? 'not-allowed' : 'pointer',
+                        marginTop: '8px',
+                      }}
+                    >
+                      Continue
+                    </button>
+                  </div>
+                )}
+
+                {setupStep === 'configure' && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                    <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-primary)' }}>
+                      Configure {embProvider === 'gemini' ? 'Google Gemini' : embProvider === 'cohere' ? 'Cohere' : embProvider === 'ollama' ? 'Ollama' : 'Local Model'}
+                    </div>
+
+                    {(selectedProvider === 'gemini' || selectedProvider === 'cohere') && (
+                      <div style={{ position: 'relative' }}>
+                        <input
+                          type={showKey ? 'text' : 'password'}
+                          value={embApiKey}
+                          onChange={(e) => { setEmbApiKey(e.target.value); setEmbKeyState('idle'); }}
+                          placeholder={selectedProvider === 'gemini' ? 'AIza...' : 'cst-...'}
+                          style={{ ...inputStyle, paddingRight: '80px' }}
+                        />
+                        <button
+                          onClick={() => setShowKey((s) => !s)}
+                          style={{
+                            position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)',
+                            background: 'transparent', border: 'none', color: 'var(--text-tertiary)',
+                            fontSize: '11px', cursor: 'pointer', fontWeight: 600,
+                            display: 'flex', alignItems: 'center', gap: '4px',
+                          }}
+                        >
+                          {showKey ? <EyeOff size={13} /> : <Eye size={13} />}
+                          {showKey ? 'HIDE' : 'SHOW'}
+                        </button>
+                      </div>
+                    )}
+
+                    {selectedProvider === 'ollama' && (
+                      <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+                        Ollama should be running at <code style={{ background: 'var(--bg-inset)', padding: '2px 6px', borderRadius: '4px' }}>http://localhost:11434</code>
+                      </div>
+                    )}
+
+                    {selectedProvider === 'local' && (
+                      <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+                        This will download ~2GB of packages (torch, transformers, sentence-transformers). Continue?
+                      </div>
+                    )}
+
+                    {embKeyError && (
+                      <div style={{
+                        padding: '10px 12px', borderRadius: '8px',
+                        background: 'color-mix(in srgb, var(--danger) 10%, transparent)',
+                        border: '1px solid color-mix(in srgb, var(--danger) 28%, transparent)',
+                        color: 'var(--danger)', fontSize: '12px',
+                        display: 'flex', alignItems: 'center', gap: '8px',
+                      }}>
+                        <AlertCircle size={14} />
+                        {embKeyError}
+                      </div>
+                    )}
+
+                    <div style={{ display: 'flex', gap: '8px' }}>
+                      <button
+                        onClick={setupStep === 'configure' ? completeSetup : () => setSetupStep('choose')}
+                        disabled={embKeyState === 'saving' || localInstalling || ollamaPulling}
+                        style={{
+                          ...btnPrimary,
+                          opacity: embKeyState === 'saving' || localInstalling || ollamaPulling ? 0.5 : 1,
+                          cursor: embKeyState === 'saving' || localInstalling || ollamaPulling ? 'not-allowed' : 'pointer',
+                        }}
+                      >
+                        {(embKeyState === 'saving' || localInstalling || ollamaPulling) ? (
+                          <Loader2 size={14} className="spin" />
+                        ) : setupStep === 'configure' ? (
+                          <Save size={14} />
+                        ) : (
+                          <RefreshCw size={14} />
+                        )}
+                        {(embKeyState === 'saving' || localInstalling || ollamaPulling) ? 'Installing...' : setupStep === 'configure' ? 'Save & Install' : 'Back'}
+                      </button>
+                      <button
+                        onClick={() => { setShowSetupWizard(false); setSetupStep('choose'); }}
+                        style={btnGhost}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Current Config */}
+            {!showSetupWizard && (
+              <div style={cardStyle}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '14px' }}>
+                  <div style={{
+                    width: 32, height: 32, borderRadius: 8,
+                    background: 'var(--accent-soft)',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    color: 'var(--accent-strong)',
+                  }}>
+                    <Globe size={16} />
+                  </div>
+                  <div>
+                    <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>Current Provider</div>
+                    <div style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>
+                      {embLoading ? 'Loading...' : `${embStatus?.provider || 'Not configured'} · ${embStatus?.dimension || 0} dimensions`}
+                    </div>
+                  </div>
+                </div>
+
+                {embLoading ? (
+                  <div style={{ display: 'flex', justifyContent: 'center', padding: '20px' }}>
+                    <Loader2 size={20} className="spin" />
+                  </div>
+                ) : embStatus ? (
+                  <>
+                    <div style={{ display: 'flex', gap: '8px', marginBottom: '12px', flexWrap: 'wrap' }}>
+                      <span style={{
+                        padding: '4px 10px', borderRadius: '6px', fontSize: '11px', fontWeight: 600,
+                        background: embStatus.working ? 'color-mix(in srgb, var(--success) 15%, transparent)' : 'color-mix(in srgb, var(--danger) 15%, transparent)',
+                        color: embStatus.working ? 'var(--success)' : 'var(--danger)',
+                      }}>
+                        {embStatus.working ? '✅ Working' : '❌ Not working'}
+                      </span>
+                      <span style={{
+                        padding: '4px 10px', borderRadius: '6px', fontSize: '11px', fontWeight: 600,
+                        background: embStatus.semantic_search_enabled ? 'color-mix(in srgb, var(--accent) 15%, transparent)' : 'var(--bg-inset)',
+                        color: embStatus.semantic_search_enabled ? 'var(--accent-strong)' : 'var(--text-tertiary)',
+                      }}>
+                        {embStatus.semantic_search_enabled ? 'Semantic Search: On' : 'Semantic Search: Off'}
+                      </span>
+                    </div>
+
+                    {embStatus.error && (
+                      <div style={{
+                        padding: '10px 12px', borderRadius: '8px',
+                        background: 'color-mix(in srgb, var(--danger) 10%, transparent)',
+                        border: '1px solid color-mix(in srgb, var(--danger) 28%, transparent)',
+                        color: 'var(--danger)', fontSize: '12px',
+                        marginBottom: '12px',
+                      }}>
+                        <AlertCircle size={14} style={{ marginRight: '6px', display: 'inline' }} />
+                        {embStatus.error}
+                      </div>
+                    )}
+
+                    {(embProvider === 'gemini' || embProvider === 'cohere') && (
+                      <div style={{ position: 'relative', marginBottom: '12px' }}>
+                        <input
+                          type={showKey ? 'text' : 'password'}
+                          value={embApiKey}
+                          onChange={(e) => { setEmbApiKey(e.target.value); setEmbKeyState('idle'); }}
+                          placeholder="Enter API key"
+                          style={{ ...inputStyle, paddingRight: '80px' }}
+                        />
+                        <button
+                          onClick={() => setShowKey((s) => !s)}
+                          style={{
+                            position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)',
+                            background: 'transparent', border: 'none', color: 'var(--text-tertiary)',
+                            fontSize: '11px', cursor: 'pointer', fontWeight: 600,
+                            display: 'flex', alignItems: 'center', gap: '4px',
+                          }}
+                        >
+                          {showKey ? <EyeOff size={13} /> : <Eye size={13} />}
+                          {showKey ? 'HIDE' : 'SHOW'}
+                        </button>
+                      </div>
+                    )}
+
+                    {embProvider === 'ollama' && (
+                      <div style={{ marginBottom: '12px' }}>
+                        <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '8px' }}>
+                          Ollama URL: <code style={{ background: 'var(--bg-inset)', padding: '2px 6px', borderRadius: '4px' }}>http://localhost:11434</code>
+                        </div>
+                        <button
+                          onClick={pullOllamaModel}
+                          disabled={ollamaPulling}
+                          style={{
+                            ...btnPrimary,
+                            opacity: ollamaPulling ? 0.5 : 1,
+                            cursor: ollamaPulling ? 'not-allowed' : 'pointer',
+                          }}
+                        >
+                          {ollamaPulling ? <Loader2 size={14} className="spin" /> : <RefreshCw size={14} />}
+                          {ollamaPulling ? 'Pulling nomic-embed-text...' : 'Pull Model'}
+                        </button>
+                      </div>
+                    )}
+
+                    {embProvider === 'local' && (
+                      <div style={{ marginBottom: '12px' }}>
+                        <button
+                          onClick={installLocalModel}
+                          disabled={localInstalling}
+                          style={{
+                            ...btnPrimary,
+                            opacity: localInstalling ? 0.5 : 1,
+                            cursor: localInstalling ? 'not-allowed' : 'pointer',
+                          }}
+                        >
+                          {localInstalling ? <Loader2 size={14} className="spin" /> : <Save size={14} />}
+                          {localInstalling ? 'Installing (~2GB)...' : 'Install torch/transformers'}
+                        </button>
+                      </div>
+                    )}
+
+                    {embKeyError && (
+                      <div style={{
+                        padding: '10px 12px', borderRadius: '8px',
+                        background: 'color-mix(in srgb, var(--danger) 10%, transparent)',
+                        border: '1px solid color-mix(in srgb, var(--danger) 28%, transparent)',
+                        color: 'var(--danger)', fontSize: '12px',
+                        marginBottom: '12px',
+                        display: 'flex', alignItems: 'center', gap: '8px',
+                      }}>
+                        <AlertCircle size={14} />
+                        {embKeyError}
+                      </div>
+                    )}
+
+                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '8px' }}>
+                      {embKeyState === 'success' && (
+                        <div style={{
+                          padding: '8px 12px', borderRadius: '6px',
+                          background: 'color-mix(in srgb, var(--success) 10%, transparent)',
+                          color: 'var(--success)', fontSize: '11px', fontWeight: 600,
+                          display: 'flex', alignItems: 'center', gap: '6px',
+                        }}>
+                          <Check size={12} /> Saved
+                        </div>
+                      )}
+                      <button
+                        onClick={validateEmbeddingKey}
+                        disabled={embKeyState === 'validating' || embKeyState === 'saving'}
+                        style={{
+                          ...btnGhost,
+                          opacity: embKeyState === 'validating' || embKeyState === 'saving' ? 0.5 : 1,
+                        }}
+                      >
+                        {embKeyState === 'validating' ? <Loader2 size={13} className="spin" /> : <RefreshCw size={13} />}
+                        Validate
+                      </button>
+                      {(embProvider === 'gemini' || embProvider === 'cohere') && (
+                        <button
+                          onClick={saveEmbeddingConfig}
+                          disabled={embKeyState === 'saving' || !embApiKey.trim()}
+                          style={{
+                            ...btnPrimary,
+                            opacity: embKeyState === 'saving' || !embApiKey.trim() ? 0.5 : 1,
+                          }}
+                        >
+                          {embKeyState === 'saving' ? <Loader2 size={14} className="spin" /> : <Save size={14} />}
+                          Save
+                        </button>
+                      )}
+                    </div>
+
+                    <div style={{ marginTop: '16px', paddingTop: '12px', borderTop: '1px solid var(--border-subtle)' }}>
+                      <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-tertiary)', marginBottom: '8px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                        Switch Provider
+                      </div>
+                      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                        {['gemini', 'cohere', 'ollama', 'local'].map((p) => {
+                          const info = AVAILABLE_PROVIDERS.find((a) => a.id === p);
+                          const isCurrent = embStatus?.provider === p;
+                          return (
+                            <button
+                              key={p}
+                              onClick={() => !isCurrent && switchProvider(p)}
+                              disabled={isCurrent || embSwitching}
+                              style={{
+                                ...btnGhost,
+                                opacity: isCurrent ? 0.4 : 1,
+                                background: isCurrent ? 'var(--accent-soft)' : 'transparent',
+                                borderColor: isCurrent ? 'var(--accent-border)' : 'var(--border-subtle)',
+                                cursor: isCurrent ? 'default' : 'pointer',
+                              }}
+                            >
+                              {info?.name}
+                              {isCurrent && ' (current)'}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </>
+                ) : null}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ── Extension Section ── */}
+        {activeSection === 'extension' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', maxWidth: '600px' }}>
+            <div>
+              <h2 style={{ fontSize: '18px', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '6px' }}>
+                Browser Extension
+              </h2>
+              <p style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
+                Capture pages, bookmarks, and posts from your browser into Smriti.
+              </p>
+            </div>
+
+            <div style={cardStyle}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '14px' }}>
+                <div style={{
+                  width: 32, height: 32, borderRadius: 8,
+                  background: 'var(--accent-soft)',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  color: 'var(--accent-strong)',
+                }}>
+                  <Puzzle size={16} />
+                </div>
+                <div>
+                  <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>Chrome / Edge Extension</div>
+                  <div style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>Manifest V3 · Universal capture</div>
+                </div>
+              </div>
+
+              <div style={{
+                padding: '12px',
+                borderRadius: '8px',
+                background: 'var(--bg-inset)',
+                border: '1px solid var(--border-subtle)',
+                marginBottom: '14px',
+              }}>
+                <h4 style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '8px' }}>
+                  Installation Steps
+                </h4>
+                <ol style={{ display: 'flex', flexDirection: 'column', gap: '6px', paddingLeft: '16px', margin: 0 }}>
+                  {[
+                    'Open chrome://extensions in Chrome or Edge',
+                    'Turn on "Developer mode" (top-right toggle)',
+                    'Click "Load unpacked" and pick the smriti/extension folder',
+                    'The extension icon will appear in your browser toolbar',
+                  ].map((text, i) => (
+                    <li key={i} style={{ fontSize: '12.5px', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                      {text}
+                    </li>
+                  ))}
+                </ol>
+              </div>
+
+              {isTauri && extPath && (
+                <button
+                  onClick={openExtensionFolder}
+                  style={{ ...btnGhost, width: '100%', justifyContent: 'center', marginBottom: '8px' }}
+                >
+                  <FolderOpen size={14} />
+                  Open Extension Folder
+                  <span style={{ fontSize: '10px', color: 'var(--text-tertiary)', maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    ({extPath})
+                  </span>
+                </button>
+              )}
+
+              {!isTauri && (
+                <div style={{
+                  padding: '10px 12px', borderRadius: '8px',
+                  background: 'color-mix(in srgb, var(--accent) 8%, transparent)',
+                  border: '1px solid var(--accent-border)',
+                  color: 'var(--accent-strong)', fontSize: '12px',
+                  display: 'flex', alignItems: 'center', gap: '8px',
+                }}>
+                  <AlertCircle size={14} />
+                  Running in browser mode — use the extension folder from your Smriti installation.
+                </div>
+              )}
+
+              <div style={{
+                marginTop: '14px',
+                padding: '12px',
+                borderRadius: '8px',
+                background: 'var(--bg-inset)',
+                border: '1px solid var(--border-subtle)',
+              }}>
+                <h4 style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '8px' }}>
+                  Features
+                </h4>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  {[
+                    'Universal page capture (any website)',
+                    'X/Twitter auto-save for bookmarks and posts',
+                    'Gmail one-tap "Remember this" button',
+                    'Works with Chrome and Edge',
+                  ].map((feature) => (
+                    <div key={feature} style={{
+                      display: 'flex', alignItems: 'center', gap: '8px',
+                      fontSize: '12px', color: 'var(--text-secondary)',
+                    }}>
+                      <Check size={12} color="var(--success)" />
+                      {feature}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

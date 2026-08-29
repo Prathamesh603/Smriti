@@ -2,13 +2,9 @@
 from mcp.server import Server
 from mcp.types import Tool, TextContent
 from smriti.database import Database
-from smriti.hybrid_search import HybridSearch
-from smriti.faiss_manager import FAISSManager
 import json
 
 db = Database()
-faiss = FAISSManager()
-search = HybridSearch(db, faiss)
 
 
 def register_type1_tools(server: Server):
@@ -60,7 +56,15 @@ def register_type1_tools(server: Server):
             time_filter: filter by time (optional)
             top_k: max results
         """
-        results = search.search(query, source, time_filter, top_k)
+        # Lazy-load FAISS/hybrid search — best-effort, falls back to keyword
+        try:
+            from smriti.faiss_manager import FAISSManager
+            from smriti.hybrid_search import HybridSearch
+            faiss = FAISSManager()
+            hybrid = HybridSearch(db, faiss)
+            results = hybrid.search(query, source, time_filter, top_k)
+        except Exception:
+            results = db.search_memories(query, source, time_filter, top_k)
         
         output = []
         for m in results:

@@ -381,11 +381,10 @@ def memory_stats(time_filter: str = "all") -> str:
 @mcp.tool()
 def memory_delete(id: str) -> str:
     """Delete a memory entry."""
-    from smriti.rag_store import RAGStore
-    
     deleted = db.delete_memory(id)
     if deleted and os.getenv("SMRITI_SEMANTIC_SEARCH", "0") == "1":
         try:
+            from smriti.rag_store import RAGStore
             rag = RAGStore()
             rag.remove_by_memory(id)
         except Exception:
@@ -419,10 +418,9 @@ def rag_retrieve(
     
     top_k = min(top_k, 20)
     
-    from smriti.chunker import chunk_text
-    from smriti.rag_store import RAGStore
-    
     try:
+        from smriti.chunker import chunk_text
+        from smriti.rag_store import RAGStore
         rag = RAGStore()
     except Exception as e:
         return response({"error": f"RAG store unavailable: {str(e)}"})
@@ -459,13 +457,17 @@ def rag_retrieve(
         return response({"results": output, "count": len(output), "mode": "fallback"})
     
     # RAG mode: search chunks
-    rag = RAGStore()
-    chunk_results = rag.search(
-        query=query,
-        top_k=top_k,
-        memory_ids=memory_ids if memory_ids and memory_ids != [""] else None,
-        source=source if source and source != "all" else None,
-    )
+    try:
+        from smriti.rag_store import RAGStore
+        rag = RAGStore()
+        chunk_results = rag.search(
+            query=query,
+            top_k=top_k,
+            memory_ids=memory_ids if memory_ids and memory_ids != [""] else None,
+            source=source if source and source != "all" else None,
+        )
+    except Exception:
+        chunk_results = []
     
     if not chunk_results:
         # Fallback: search memories by keyword and return summaries

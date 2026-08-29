@@ -6,8 +6,7 @@ Replaces the custom FAISS manager with ChromaDB which handles:
 - Similarity search
 - Persistence
 
-Embeddings are computed locally using smriti.embeddings (SentenceTransformer)
-and passed directly to ChromaDB so it never downloads its own model.
+Embeddings are computed using the configured embedding provider.
 """
 import json
 import os
@@ -17,10 +16,6 @@ from typing import List, Dict, Optional, Tuple
 from smriti.paths import data_dir
 BASE_DIR = data_dir()
 CHROMA_PATH = str(BASE_DIR / "chroma_rag")
-
-# Pre-load embedding model at import time so it's ready for first tool call
-from smriti.embeddings import get_model
-get_model()  # loads model once, cached globally
 
 
 class RAGStore:
@@ -62,9 +57,10 @@ class RAGStore:
         )
     
     def _embed(self, texts: List[str]) -> List[List[float]]:
-        """Embed a list of texts using the local smriti embeddings module."""
-        from smriti.embeddings import embed_batch
-        return embed_batch(texts)
+        """Embed a list of texts using the configured embedding provider."""
+        from smriti.embedding_provider import get_provider
+        provider = get_provider()
+        return provider.embed_batch(texts)
 
     def add_chunks(self, memory_id: str, source: str, chunks: List[Dict]) -> int:
         """Add multiple chunks for a single memory.

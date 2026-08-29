@@ -120,6 +120,16 @@ export const SetupWizard: React.FC<{ onDone: () => void }> = ({ onDone }) => {
       .catch(() => setExtPath(null));
   }, [step, extPath]);
 
+  useEffect(() => {
+    if (step !== 3 || isTauri || extPath) return;
+    fetch(`${API_BASE}/api/extension/path`)
+      .then((r) => r.json())
+      .then((data) => {
+        setExtPath(data.exists ? data.path : null);
+      })
+      .catch(() => setExtPath(null));
+  }, [step, extPath]);
+
   const saveKey = async () => {
     setKeyState('saving');
     setKeyError('');

@@ -5,9 +5,10 @@ import os
 import numpy as np
 from pathlib import Path
 from typing import List, Dict, Optional, Tuple
-from sentence_transformers import SentenceTransformer
 
-BASE_DIR = Path(__file__).parent.parent.parent / "data"
+from smriti.paths import data_dir
+
+BASE_DIR = data_dir()
 
 
 class FAISSChunkManager:
@@ -21,11 +22,21 @@ class FAISSChunkManager:
         self.dimension = dimension
         self.index_path = str(BASE_DIR / "index_chunks.faiss")
         self.map_path = str(BASE_DIR / "chunks_map.json")
-        self.model = SentenceTransformer("all-MiniLM-L6-v2")
+        self._provider = None
+        self._load_provider()
         self.faiss_index: Optional[faiss.IndexFlatL2] = None
         self.chunk_map: Dict[str, int] = {}  # chunk_id → index position
         self.memory_map: Dict[int, str] = {}  # index position → chunk_id
         self._load()
+    
+    def _load_provider(self):
+        """Lazy-load the embedding provider."""
+        try:
+            from smriti.embedding_provider import get_provider
+            self._provider = get_provider()
+            self.dimension = self._provider.dimension
+        except Exception:
+            self._provider = None
     
     def _load(self):
         if os.path.exists(self.index_path) and os.path.exists(self.map_path):
@@ -46,6 +57,24 @@ class FAISSChunkManager:
                 "chunk_map": self.chunk_map,
                 "memory_map": {str(k): v for k, v in self.memory_map.items()}
             }, f)
+
+    def _embed_text(self, text: str) -> np.ndarray:
+        if self._provider:
+            vec = self._provider.embed(text)
+            return np.array(vec, dtype=np.float32)
+        h = hash(text)
+        vec = [0.0] * self.dimension
+        for i in range(min(self.dimension, 64)):
+            vec[i] = ((h >> (i % 32)) & 1) * 2.0 - 1.0
+        norm = (sum(v * v for v in vec) ** 0.5) or 1.0
+        return np.array([v / norm for v in vec], dtype=np.float32)
+
+    def _embed_batch(self, texts: List[str]) -> np.ndarray:
+        if self._provider:
+            batches = self._provider.embed_batch(texts)
+            return np.array(batches, dtype=np.float32)
+        h = sum(hash(t) for t in texts)
+        return np.array([[((h >> (i % 32)) & 1) * 2.0 - 1.0 for i in range(self.dimension)] for _ in texts], dtype=np.float32)
     
     def add_chunks(self, memory_id: str, chunks: List[Dict]) -> int:
         """Add multiple chunks for a single memory.
@@ -68,7 +97,7 @@ class FAISSChunkManager:
             chunk_ids.append(chunk_id)
             texts.append(chunk["text"])
         
-        embeddings = self.model.encode(texts, normalize_embeddings=True)
+        embeddings = self._embed_batch(texts)
         embeddings = embeddings.astype(np.float32)
         
         start_idx = self.faiss_index.ntotal
@@ -103,7 +132,7 @@ class FAISSChunkManager:
         if self.faiss_index.ntotal == 0:
             return []
         
-        query_embedding = self.model.encode([query], normalize_embeddings=True)
+        query_embedding = self._embed_text(query)
         query_embedding = query_embedding.astype(np.float32)
         
         # Search all chunks first

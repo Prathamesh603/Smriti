@@ -1,7 +1,7 @@
 import React from 'react';
-import { Clock, FolderKanban, BarChart3, Network, Sun, Moon, Search } from 'lucide-react';
+import { Clock, FolderKanban, BarChart3, Network, Settings, Sun, Moon, Search } from 'lucide-react';
 
-export type ActiveTab = 'timeline' | 'vault' | 'graph' | 'analytics';
+export type ActiveTab = 'timeline' | 'vault' | 'graph' | 'analytics' | 'settings';
 
 interface SidebarProps {
   activeTab: ActiveTab;
@@ -30,6 +30,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const analyticsItems = [
     { id: 'analytics', label: 'Stats', icon: BarChart3 },
+  ];
+
+  const settingsItems = [
+    { id: 'settings', label: 'Settings', icon: Settings },
   ];
 
   const NavButton = ({ item }: { item: { id: string; label: string; icon: any } }) => {
@@ -145,6 +149,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
         <SectionLabel>Insights</SectionLabel>
         {analyticsItems.map((item) => <NavButton key={item.id} item={item} />)}
+
+        <SectionLabel>App</SectionLabel>
+        {settingsItems.map((item) => <NavButton key={item.id} item={item} />)}
       </nav>
 
       {/* Bottom */}

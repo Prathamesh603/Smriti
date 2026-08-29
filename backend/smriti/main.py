@@ -373,14 +373,20 @@ def get_memory(memory_id: str):
 @app.delete("/api/memory/{memory_id}")
 def delete_memory(memory_id: str):
     from smriti.database import Database
-    from smriti.faiss_manager import FAISSManager
     
     db = Database()
-    faiss = FAISSManager()
     
     if not db.delete_memory(memory_id):
         raise HTTPException(status_code=404, detail="Memory not found")
-    faiss.remove(memory_id)
+    
+    # FAISS cleanup is best-effort — don't crash if semantic search is disabled
+    try:
+        from smriti.faiss_manager import FAISSManager
+        faiss = FAISSManager()
+        faiss.remove(memory_id)
+    except Exception:
+        pass
+    
     return {"status": "deleted"}
 
 
@@ -439,7 +445,213 @@ def get_related(memory_id: str, limit: int = 10):
             "results": [_memory_preview(item) | {"assoc_score": item["_assoc_score"]} for item in related]}
 
 
-# ── First-run product setup ─────────────────────────────────────────────
+# ── Embedding Provider Configuration ──────────────────────────────────────
+
+class EmbeddingConfigRequest(BaseModel):
+    provider: str  # "gemini" | "cohere" | "ollama" | "local"
+    api_key: Optional[str] = None
+    api_url: Optional[str] = None
+
+
+class EmbeddingValidateRequest(BaseModel):
+    provider: str
+    api_key: Optional[str] = None
+    api_url: Optional[str] = None
+
+
+class EmbeddingPullModelRequest(BaseModel):
+    model: Optional[str] = "nomic-embed-text"
+    api_url: Optional[str] = "http://localhost:11434"
+
+
+class EmbeddingInstallLocalRequest(BaseModel):
+    pass
+
+
+@app.get("/api/embedding/status")
+def embedding_status():
+    """Return current embedding provider status."""
+    from smriti.embedding_provider import (
+        create_provider,
+        _load_provider_config,
+        get_provider_by_id,
+    )
+    
+    config = _load_provider_config()
+    embedding = config.get("embedding", {})
+    provider_name = embedding.get("provider", "gemini")
+    
+    info = get_provider_by_id(provider_name)
+    provider = None
+    working = False
+    error = None
+    
+    try:
+        provider = create_provider(provider_name)
+        working = provider.validate()
+    except Exception as e:
+        error = str(e)
+    
+    return {
+        "provider": provider_name,
+        "model": embedding.get("model", ""),
+        "dimension": embedding.get("dimension", 0),
+        "semantic_search_enabled": embedding.get("semantic_search_enabled", False),
+        "working": working,
+        "error": error,
+        "provider_info": info.to_dict() if info else None,
+    }
+
+
+@app.post("/api/embedding/config")
+def embedding_config(req: EmbeddingConfigRequest):
+    """Switch embedding provider and save configuration."""
+    import json
+    
+    # Validate provider id
+    from smriti.embedding_provider import get_provider_by_id
+    info = get_provider_by_id(req.provider)
+    if not info:
+        raise HTTPException(status_code=400, detail=f"Unknown provider: {req.provider}")
+    
+    # Validate API key if required
+    if info.requires_api_key and not req.api_key:
+        raise HTTPException(status_code=400, detail=f"{info.name} requires an API key")
+    
+    # Validate the API key
+    try:
+        from smriti.embedding_provider import create_provider
+        provider = create_provider(req.provider)
+        if req.api_key:
+            provider.api_key = req.api_key
+        if req.api_url:
+            provider.api_url = req.api_url
+        if not provider.validate():
+            raise HTTPException(status_code=400, detail=f"Could not validate {info.name} configuration")
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Validation failed: {str(e)}")
+    
+    # Update config.json
+    config_path = BASE_DIR / "config.json"
+    try:
+        text = config_path.read_text(encoding="utf-8")
+        config = json.loads(text)
+    except Exception:
+        config = {}
+    
+    config["embedding"] = {
+        "provider": req.provider,
+        "model": info.name.lower().replace(" ", "-").replace("(", "").replace(")", ""),
+        "dimension": info.dimension,
+        "semantic_search_enabled": True,
+    }
+    config_path.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
+    
+    # Save API key/URL to .env
+    env_path = BASE_DIR / ".env"
+    lines = []
+    if env_path.exists():
+        lines = [
+            l for l in env_path.read_text(encoding="utf-8").splitlines()
+            if not l.strip().startswith(f"{req.provider.upper()}_EMBEDDING_")
+        ]
+    
+    if req.api_key:
+        lines.append(f"{req.provider.upper()}_EMBEDDING_API_KEY={req.api_key}")
+    if req.api_url:
+        lines.append(f"{req.provider.upper()}_EMBEDDING_URL={req.api_url}")
+    
+    env_path.write_text("\n".join(lines) + "\n" if lines else "", encoding="utf-8")
+    
+    return {
+        "ok": True,
+        "provider": req.provider,
+        "model": info.name,
+        "dimension": info.dimension,
+    }
+
+
+@app.post("/api/embedding/validate")
+def embedding_validate(req: EmbeddingValidateRequest):
+    """Test embedding provider configuration without saving."""
+    try:
+        from smriti.embedding_provider import create_provider
+        provider = create_provider(req.provider)
+        if req.api_key:
+            provider.api_key = req.api_key
+        if req.api_url:
+            provider.api_url = req.api_url
+        working = provider.validate()
+        return {"ok": working}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
+
+
+@app.post("/api/embedding/ollama-pull")
+def embedding_ollama_pull(req: EmbeddingPullModelRequest):
+    """Pull a model via Ollama API."""
+    try:
+        from smriti.embedding_provider import OllamaProvider
+        message = OllamaProvider.pull_model(req.model, req.api_url)
+        return {"ok": True, "message": message}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to pull model: {str(e)}")
+
+
+@app.post("/api/embedding/install-local")
+def embedding_install_local(req: EmbeddingInstallLocalRequest):
+    """Install torch and sentence-transformers for local embedding."""
+    try:
+        import subprocess
+        result = subprocess.run(
+            ["pip", "install", "torch", "sentence-transformers"],
+            capture_output=True,
+            text=True,
+            timeout=600,
+        )
+        if result.returncode != 0:
+            raise RuntimeError(result.stderr)
+        return {"ok": True, "message": "Installed successfully"}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Installation failed: {str(e)}")
+
+
+# ── Browser Extension ────────────────────────────────────────────────────
+
+class InstallExtensionRequest(BaseModel):
+    browser: str = "chrome"
+
+
+@app.get("/api/extension/path")
+def extension_path():
+    """Return the path to the bundled extension folder for manual Chrome/Edge loading."""
+    from smriti.paths import backend_dir
+    ext_path = backend_dir().parent / "extension"
+    if not ext_path.exists():
+        # In frozen mode, extension is bundled alongside the exe
+        ext_path = Path(sys.executable).resolve().parent / "extension"
+    return {"path": str(ext_path), "exists": ext_path.exists()}
+
+
+@app.post("/api/extension/install")
+def extension_install(req: InstallExtensionRequest):
+    """Open the extension install instructions page for the given browser."""
+    import webbrowser
+    if req.browser == "chrome":
+        url = "chrome://extensions/"
+    elif req.browser == "edge":
+        url = "edge://extensions/"
+    elif req.browser == "brave":
+        url = "brave://extensions/"
+    else:
+        url = "chrome://extensions/"
+    webbrowser.open(url)
+    return {"ok": True, "url": url, "instructions": "Enable 'Developer mode', click 'Load unpacked', and select the extension folder."}
+
+
+# ── First-run product setup ──────────────────────────────────────────────
 
 class GroqKeyRequest(BaseModel):
     key: str
@@ -447,6 +659,10 @@ class GroqKeyRequest(BaseModel):
 
 class ConfigureAgentsRequest(BaseModel):
     ids: List[str]
+
+
+class RemoveAgentRequest(BaseModel):
+    id: str
 
 
 @app.get("/api/setup/status")
@@ -479,3 +695,44 @@ def setup_agents_list():
 def setup_agents_configure(req: ConfigureAgentsRequest):
     from smriti import setup_service
     return {"results": setup_service.configure_agents(req.ids)}
+
+
+@app.post("/api/setup/agents/remove")
+def setup_agents_remove(req: RemoveAgentRequest):
+    from smriti import setup_service
+    from pathlib import Path
+    import json
+    import os
+
+    agent = None
+    for a in setup_service.AGENTS:
+        if a["id"] == req.id:
+            agent = a
+            break
+
+    if not agent:
+        raise HTTPException(status_code=404, detail="Agent not found")
+
+    config_path = Path(agent["path"])
+    if not config_path.exists():
+        raise HTTPException(status_code=404, detail="Config file not found")
+
+    try:
+        data = setup_service._load_config(config_path)
+        servers_key = agent["key"]
+        servers = data.get(servers_key)
+
+        if not isinstance(servers, dict):
+            raise HTTPException(status_code=400, detail="Invalid config structure")
+
+        if "smriti" not in servers:
+            raise HTTPException(status_code=400, detail="Smriti MCP entry not found in config")
+
+        del servers["smriti"]
+        data[servers_key] = servers
+        config_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        return {"ok": True, "name": agent["name"]}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to remove: {exc}")

@@ -1,0 +1,481 @@
+"""Unified embedding provider system.
+
+Supports multiple embedding backends with runtime switching:
+  - gemini:     Google Gemini text-embedding-004 (free tier, 768 dim)
+  - cohere:     Cohere embed-english-v3.0 (free tier, 1024 dim)
+  - ollama:     Ollama local model nomic-embed-text (free, offline, 768 dim)
+  - local:      sentence_transformers all-MiniLM-L6-v2 (free, offline, 384 dim)
+
+The provider is selected from config.json and can be switched at runtime
+via the /api/embedding/config endpoint.
+"""
+import json
+import math
+import os
+import time
+import urllib.request
+from abc import ABC, abstractmethod
+from pathlib import Path
+from typing import List, Optional, Dict, Any
+
+from smriti.paths import backend_dir
+
+
+# ---------------------------------------------------------------------------
+# Provider metadata
+# ---------------------------------------------------------------------------
+
+class ProviderInfo:
+    id: str
+    name: str
+    description: str
+    dimension: int
+    requires_api_key: bool
+    requires_download: bool
+    download_size_mb: int
+    api_key_docs_url: str
+    install_command: str
+
+    def __init__(self, **kwargs):
+        for k, v in kwargs.items():
+            setattr(self, k, v)
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "id": self.id,
+            "name": self.name,
+            "description": self.description,
+            "dimension": self.dimension,
+            "requires_api_key": self.requires_api_key,
+            "requires_download": self.requires_download,
+            "download_size_mb": self.download_size_mb,
+            "api_key_docs_url": self.api_key_docs_url,
+            "install_command": self.install_command,
+        }
+
+
+AVAILABLE_PROVIDERS = [
+    ProviderInfo(
+        id="gemini",
+        name="Google Gemini",
+        description="Google's free tier — 15 requests/min, no GPU needed",
+        dimension=768,
+        requires_api_key=True,
+        requires_download=False,
+        download_size_mb=0,
+        api_key_docs_url="https://aistudio.google.com/apikey",
+        install_command="",
+    ),
+    ProviderInfo(
+        id="cohere",
+        name="Cohere",
+        description="Free tier — 1,000 requests/month, no GPU needed",
+        dimension=1024,
+        requires_api_key=True,
+        requires_download=False,
+        download_size_mb=0,
+        api_key_docs_url="https://dashboard.cohere.com/api-keys",
+        install_command="",
+    ),
+    ProviderInfo(
+        id="ollama",
+        name="Ollama (Local)",
+        description="Free, offline — runs on CPU. Requires Ollama installed.",
+        dimension=768,
+        requires_api_key=False,
+        requires_download=False,
+        download_size_mb=0,
+        api_key_docs_url="",
+        install_command="winget install Ollama.Ollama",
+    ),
+    ProviderInfo(
+        id="local",
+        name="Local Model (torch)",
+        description="Free, offline — requires ~2GB download of torch/transformers.",
+        dimension=384,
+        requires_api_key=False,
+        requires_download=True,
+        download_size_mb=2200,
+        api_key_docs_url="",
+        install_command="pip install torch sentence-transformers",
+    ),
+]
+
+
+# ---------------------------------------------------------------------------
+# Base provider
+# ---------------------------------------------------------------------------
+
+class EmbeddingProvider(ABC):
+    """Abstract base for embedding providers."""
+
+    @property
+    @abstractmethod
+    def dimension(self) -> int:
+        ...
+
+    @abstractmethod
+    def embed(self, text: str) -> List[float]:
+        """Embed a single text. Returns a normalized vector."""
+        ...
+
+    @abstractmethod
+    def embed_batch(self, texts: List[str]) -> List[List[float]]:
+        """Embed multiple texts. Returns batch of normalized vectors."""
+        ...
+
+    def validate(self) -> bool:
+        """Test the provider configuration. Override for API-key providers."""
+        try:
+            self.embed("validation test")
+            return True
+        except Exception:
+            return False
+
+    def _normalize(self, vec: List[float]) -> List[float]:
+        """L2-normalize a vector."""
+        norm = math.sqrt(sum(v * v for v in vec))
+        if norm == 0:
+            return vec
+        return [v / norm for v in vec]
+
+
+# ---------------------------------------------------------------------------
+# Google Gemini provider
+# ---------------------------------------------------------------------------
+
+class GeminiProvider(EmbeddingProvider):
+    """Google Gemini text-embedding-004 via REST API."""
+
+    MODEL = "text-embedding-004"
+    API_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:embedContent"
+
+    def __init__(self, api_key: str):
+        self.api_key = api_key
+
+    @property
+    def dimension(self) -> int:
+        return 768
+
+    def _url(self) -> str:
+        return self.API_URL.format(model=self.MODEL)
+
+    def embed(self, text: str) -> List[float]:
+        payload = json.dumps({"content": {"parts": [{"text": text}]}}).encode()
+        req = urllib.request.Request(
+            self._url(),
+            data=payload,
+            headers={
+                "Content-Type": "application/json",
+                "x-goog-api-key": self.api_key,
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            body = json.loads(resp.read().decode())
+        values = body["embedding"]["values"]
+        return self._normalize(values)
+
+    def embed_batch(self, texts: List[str]) -> List[List[float]]:
+        results = []
+        for text in texts:
+            results.append(self.embed(text))
+        return results
+
+    def validate(self) -> bool:
+        try:
+            self.embed("validation test")
+            return True
+        except Exception:
+            return False
+
+
+# ---------------------------------------------------------------------------
+# Cohere provider
+# ---------------------------------------------------------------------------
+
+class CohereProvider(EmbeddingProvider):
+    """Cohere embed-english-v3.0 via REST API."""
+
+    MODEL = "embed-english-v3.0"
+    API_URL = "https://api.cohere.com/v1/embed"
+
+    def __init__(self, api_key: str):
+        self.api_key = api_key
+
+    @property
+    def dimension(self) -> int:
+        return 1024
+
+    def embed(self, text: str) -> List[float]:
+        payload = json.dumps({
+            "model": self.MODEL,
+            "texts": [text],
+            "input_type": "search_document",
+            "truncate": "END",
+        }).encode()
+        req = urllib.request.Request(
+            self.API_URL,
+            data=payload,
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {self.api_key}",
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            body = json.loads(resp.read().decode())
+        values = body["embeddings"][0]
+        return self._normalize(values)
+
+    def embed_batch(self, texts: List[str]) -> List[List[float]]:
+        payload = json.dumps({
+            "model": self.MODEL,
+            "texts": texts,
+            "input_type": "search_document",
+            "truncate": "END",
+        }).encode()
+        req = urllib.request.Request(
+            self.API_URL,
+            data=payload,
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {self.api_key}",
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            body = json.loads(resp.read().decode())
+        return [self._normalize(v) for v in body["embeddings"]]
+
+    def validate(self) -> bool:
+        try:
+            self.embed("validation test")
+            return True
+        except Exception:
+            return False
+
+
+# ---------------------------------------------------------------------------
+# Ollama provider
+# ---------------------------------------------------------------------------
+
+class OllamaProvider(EmbeddingProvider):
+    """Ollama local model — nomic-embed-text via /api/embeddings."""
+
+    MODEL = "nomic-embed-text"
+    DEFAULT_URL = "http://localhost:11434"
+
+    def __init__(self, api_url: str = DEFAULT_URL, model: str = MODEL):
+        self.api_url = api_url.rstrip("/")
+        self.model = model
+
+    @property
+    def dimension(self) -> int:
+        return 768
+
+    def _url(self) -> str:
+        return f"{self.api_url}/api/embeddings"
+
+    def embed(self, text: str) -> List[float]:
+        payload = json.dumps({
+            "model": self.model,
+            "prompt": text,
+        }).encode()
+        req = urllib.request.Request(
+            self._url(),
+            data=payload,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            body = json.loads(resp.read().decode())
+        values = body["embedding"]
+        return self._normalize(values)
+
+    def embed_batch(self, texts: List[str]) -> List[List[float]]:
+        results = []
+        for text in texts:
+            results.append(self.embed(text))
+        return results
+
+    def validate(self) -> bool:
+        try:
+            self.embed("validation test")
+            return True
+        except Exception:
+            return False
+
+    @staticmethod
+    def is_running(url: str = OllamaProvider.DEFAULT_URL) -> bool:
+        """Check if Ollama server is reachable."""
+        try:
+            req = urllib.request.Request(f"{url}/api/tags", method="GET")
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                json.loads(resp.read().decode())
+            return True
+        except Exception:
+            return False
+
+    @staticmethod
+    def pull_model(model: str = "nomic-embed-text", url: str = DEFAULT_URL) -> str:
+        """Pull a model via Ollama's API. Returns status message."""
+        payload = json.dumps({"model": model}).encode()
+        req = urllib.request.Request(
+            f"{url}/api/pull",
+            data=payload,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        chunks = []
+        with urllib.request.urlopen(req, timeout=300) as resp:
+            for line in resp:
+                chunks.append(line.decode().strip())
+        return "\n".join(chunks)
+
+
+# ---------------------------------------------------------------------------
+# Local (torch / sentence_transformers) provider
+# ---------------------------------------------------------------------------
+
+class LocalProvider(EmbeddingProvider):
+    """sentence_transformers with all-MiniLM-L6-v2."""
+
+    MODEL_NAME = "all-MiniLM-L6-v2"
+
+    def __init__(self, model_name: str = MODEL_NAME):
+        self.model_name = model_name
+        self._model = None
+        self._import_error = None
+
+    @property
+    def dimension(self) -> int:
+        return 384
+
+    def _ensure_model(self):
+        if self._model is not None:
+            return
+        try:
+            from sentence_transformers import SentenceTransformer
+            self._model = SentenceTransformer(self.model_name)
+        except ImportError as e:
+            self._import_error = str(e)
+            raise RuntimeError(
+                f"Local embedding requires torch and sentence-transformers. "
+                f"Install with: pip install torch sentence-transformers\n"
+                f"Error: {self._import_error}"
+            ) from e
+
+    def embed(self, text: str) -> List[float]:
+        self._ensure_model()
+        embedding = self._model.encode([text], normalize_embeddings=True)
+        return embedding[0].tolist()
+
+    def embed_batch(self, texts: List[str]) -> List[List[float]]:
+        self._ensure_model()
+        embeddings = self._model.encode(texts, normalize_embeddings=True)
+        return [e.tolist() for e in embeddings]
+
+    def validate(self) -> bool:
+        try:
+            self._ensure_model()
+            self.embed("validation test")
+            return True
+        except Exception:
+            return False
+
+
+# ---------------------------------------------------------------------------
+# Provider factory
+# ---------------------------------------------------------------------------
+
+_PROVIDER_CONFIG_PATH = None
+
+
+def _load_provider_config() -> Dict[str, Any]:
+    """Load embedding config from backend/config.json."""
+    global _PROVIDER_CONFIG_PATH
+    if _PROVIDER_CONFIG_PATH is None:
+        _PROVIDER_CONFIG_PATH = backend_dir() / "config.json"
+    try:
+        text = _PROVIDER_CONFIG_PATH.read_text(encoding="utf-8")
+        return json.loads(text)
+    except Exception:
+        return {}
+
+
+def _get_provider_name() -> str:
+    config = _load_provider_config()
+    embedding = config.get("embedding", {})
+    return embedding.get("provider", "gemini")
+
+
+def _get_provider_api_key(provider: str) -> Optional[str]:
+    """Read API key from .env file."""
+    env_path = backend_dir() / ".env"
+    if not env_path.exists():
+        return None
+    for line in env_path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if line.startswith(f"{provider.upper()}_EMBEDDING_API_KEY="):
+            return line.split("=", 1)[1].strip('"\'')
+    return None
+
+
+def _get_provider_url(provider: str) -> Optional[str]:
+    """Read provider URL from .env file."""
+    env_path = backend_dir() / ".env"
+    if not env_path.exists():
+        return None
+    for line in env_path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if line.startswith(f"{provider.upper()}_EMBEDDING_URL="):
+            return line.split("=", 1)[1].strip('"\'')
+    return None
+
+
+def create_provider(provider_name: Optional[str] = None) -> EmbeddingProvider:
+    """Create an embedding provider instance from config.
+
+    Args:
+        provider_name: Override the provider from config. If None, reads config.json.
+    """
+    if provider_name is None:
+        provider_name = _get_provider_name()
+
+    api_key = _get_provider_api_key(provider_name)
+    api_url = _get_provider_url(provider_name)
+
+    if provider_name == "gemini":
+        if not api_key:
+            raise RuntimeError("Gemini provider requires GEMINI_API_KEY in .env")
+        return GeminiProvider(api_key)
+    elif provider_name == "cohere":
+        if not api_key:
+            raise RuntimeError("Cohere provider requires COHERE_API_KEY in .env")
+        return CohereProvider(api_key)
+    elif provider_name == "ollama":
+        url = api_url or OllamaProvider.DEFAULT_URL
+        return OllamaProvider(url)
+    elif provider_name == "local":
+        return LocalProvider()
+    else:
+        raise RuntimeError(f"Unknown embedding provider: {provider_name}")
+
+
+def get_provider() -> EmbeddingProvider:
+    """Get (or create) the singleton provider instance."""
+    return create_provider()
+
+
+def get_available_providers() -> List[ProviderInfo]:
+    """Return metadata for all available providers."""
+    return AVAILABLE_PROVIDERS
+
+
+def get_provider_by_id(provider_id: str) -> Optional[ProviderInfo]:
+    """Look up a provider by its id."""
+    for p in AVAILABLE_PROVIDERS:
+        if p.id == provider_id:
+            return p
+    return None

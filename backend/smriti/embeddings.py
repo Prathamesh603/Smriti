@@ -1,23 +1,30 @@
-from sentence_transformers import SentenceTransformer
+"""Embedding utilities — delegates to the configured embedding provider.
+
+Backward-compatible: same public API (embed_text, embed_batch) as before.
+"""
 from typing import List
 
-_model = None
+from smriti.embedding_provider import get_provider
 
 
-def get_model() -> SentenceTransformer:
-    global _model
-    if _model is None:
-        _model = SentenceTransformer("all-MiniLM-L6-v2")
-    return _model
+_provider = None
+
+
+def _get_provider():
+    global _provider
+    if _provider is None:
+        _provider = get_provider()
+    return _provider
 
 
 def embed_text(text: str) -> List[float]:
-    model = get_model()
-    embedding = model.encode([text], normalize_embeddings=True)
-    return embedding[0].tolist()
+    return _get_provider().embed(text)
 
 
 def embed_batch(texts: List[str]) -> List[List[float]]:
-    model = get_model()
-    embeddings = model.encode(texts, normalize_embeddings=True)
-    return [e.tolist() for e in embeddings]
+    return _get_provider().embed_batch(texts)
+
+
+def get_model():
+    """Legacy compatibility — returns the provider instance."""
+    return _get_provider()

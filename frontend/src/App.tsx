@@ -7,6 +7,7 @@ import { TimelineView } from './views/TimelineView';
 import { VaultView } from './views/VaultView';
 import { GraphView } from './views/GraphView';
 import { AnalyticsView } from './views/AnalyticsView';
+import { SettingsView } from './views/SettingsView';
 import { X, Calendar, Tag as TagIcon, Copy, Trash2, Globe, FileText } from 'lucide-react';
 import { API_BASE } from './api';
 import './App.css';
@@ -158,6 +159,8 @@ export const App: React.FC = () => {
           )}
 
           {activeTab === 'analytics' && <AnalyticsView />}
+
+          {activeTab === 'settings' && <SettingsView />}
         </main>
       </div>
 

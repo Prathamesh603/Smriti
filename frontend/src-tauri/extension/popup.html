@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Smriti</title>
+  <style>
+    /* Smriti linen theme — matches the web app's light mode */
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      width: 380px;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #f6f2e9;
+      color: #1c1b16;
+      padding: 18px;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .logo { width: 34px; height: 34px; flex-shrink: 0; }
+    .logo img { width: 34px; height: 34px; border-radius: 9px; display: block; }
+    .header-text { flex: 1; min-width: 0; }
+    .header-text h1 {
+      font-family: Georgia, 'Times New Roman', serif;
+      font-size: 18px; font-weight: 400; color: #1c1b16; letter-spacing: 0.005em;
+    }
+    .header-text p { font-size: 11px; color: #8a8270; margin-top: 1px; }
+
+    .status-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      margin-bottom: 12px;
+      font-weight: 500;
+    }
+    .status-bar.connected { background: rgba(62, 122, 85, 0.1); border: 1px solid rgba(62, 122, 85, 0.28); color: #3e7a55; }
+    .status-bar.disconnected { background: rgba(208, 57, 47, 0.08); border: 1px solid rgba(208, 57, 47, 0.26); color: #d0392f; }
+    .status-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+    .status-bar.connected .status-dot { background: #3e7a55; }
+    .status-bar.disconnected .status-dot { background: #d0392f; }
+
+    /* Page preview card */
+    .page-card {
+      display: flex;
+      align-items: flex-start;
+      gap: 11px;
+      padding: 12px;
+      background: #faf7f0;
+      border: 1px solid #e6dfd0;
+      border-radius: 10px;
+      margin-bottom: 12px;
+    }
+    .page-icon {
+      width: 34px; height: 34px;
+      border-radius: 8px;
+      background: rgba(145, 114, 248, 0.12);
+      display: flex; align-items: center; justify-content: center;
+      color: #5b3ed1;
+      flex-shrink: 0;
+    }
+    .page-info { min-width: 0; flex: 1; }
+    .page-title {
+      font-size: 13px; font-weight: 600; color: #1c1b16;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .page-url {
+      font-size: 11px; color: #8a8270; margin-top: 3px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+
+    .btn {
+      width: 100%;
+      padding: 12px;
+      border: none;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      font-family: inherit;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn-primary { background: #6d4ee3; color: #ffffff; }
+    .btn-primary:hover { background: #5b3ed1; }
+    .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+    /* Stats + dashboard row */
+    .quick-row { display: flex; gap: 8px; margin-top: 10px; }
+    .quick-card {
+      flex: 1;
+      display: flex; align-items: center; justify-content: center; gap: 7px;
+      padding: 9px 10px;
+      background: #fbf9f4;
+      border: 1px solid #e6dfd0;
+      border-radius: 8px;
+      font-size: 12px; font-weight: 500; color: #5e5747;
+      font-family: inherit;
+    }
+    button.quick-card { cursor: pointer; transition: all 0.15s; }
+    button.quick-card:hover { border-color: #d4cbb8; color: #5b3ed1; background: #fffef9; }
+    .quick-card svg { flex-shrink: 0; }
+    .quick-card strong { color: #1c1b16; font-weight: 700; }
+
+    .result {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      line-height: 1.5;
+      display: none;
+      animation: fadeIn 0.3s;
+    }
+    .result .result-head {
+      display: flex; align-items: center; gap: 7px; font-weight: 600;
+    }
+    .result.success { background: rgba(62, 122, 85, 0.1); border: 1px solid rgba(62, 122, 85, 0.28); color: #3e7a55; display: block; }
+    .result.error { background: rgba(208, 57, 47, 0.08); border: 1px solid rgba(208, 57, 47, 0.26); color: #d0392f; display: block; }
+    .result .result-meta { margin-top: 4px; color: #5e5747; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: translateY(0); } }
+    .spinner { width: 16px; height: 16px; border: 2px solid rgba(255, 255, 255, 0.3); border-top-color: #ffffff; border-radius: 50%; animation: spin 0.6s linear infinite; flex-shrink: 0; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .footer {
+      margin-top: 14px;
+      padding-top: 10px;
+      border-top: 1px solid #e6dfd0;
+      font-size: 10.5px;
+      color: #8a8270;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .footer .brand-deva { font-family: Georgia, serif; color: #5b3ed1; letter-spacing: 0.04em; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="logo">
+      <img src="logo.png" alt="Smriti" width="34" height="34" />
+    </div>
+    <div class="header-text">
+      <h1>Smriti</h1>
+      <p>स्मृति · your second brain</p>
+    </div>
+  </div>
+
+  <div id="status" class="status-bar disconnected">
+    <div class="status-dot"></div>
+    <span id="statusText">Connecting...</span>
+  </div>
+
+  <div class="page-card">
+    <div class="page-icon">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
+    </div>
+    <div class="page-info">
+      <div class="page-title" id="pageTitle">Loading page…</div>
+      <div class="page-url" id="urlDisplay">…</div>
+    </div>
+  </div>
+
+  <button class="btn btn-primary" id="saveBtn" disabled>
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/><line x1="12" y1="7" x2="12" y2="13"/><line x1="9.5" y1="10" x2="14.5" y2="10"/></svg>
+    <span>Save to Memory</span>
+  </button>
+
+  <div class="quick-row" id="quickRow" style="display:none;">
+    <div class="quick-card">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/></svg>
+      <span><strong id="memCount">—</strong> memories</span>
+    </div>
+    <button class="quick-card" id="dashBtn">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h7v9H3z"/><path d="M14 3h7v5h-7z"/><path d="M14 12h7v9h-7z"/><path d="M3 16h7v5H3z"/></svg>
+      <span>Dashboard</span>
+    </button>
+  </div>
+
+  <div id="result" class="result"></div>
+
+  <div class="footer">
+    <span>Everything stays on your machine</span>
+    <span class="brand-deva">वसुधैव कुटुम्बकम्</span>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

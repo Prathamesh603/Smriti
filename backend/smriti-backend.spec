@@ -10,16 +10,32 @@ Build from backend/:
 Output lands in build-dist/smriti-backend/ (onedir: fast startup, writable
 data/ next to the exe — paths.py relies on that layout).
 
-Deliberate exclusions: torch / sentence-transformers / faiss / chromadb are
-hundreds of MB and only reachable behind SMRITI_SEMANTIC_SEARCH=1, which is
-off by default (fast local full-text retrieval). The frozen sidecar ships
-without them on purpose; dev mode retains semantic search.
+Conditional bundling: reads config.json embedding.provider.
+  - "ollama" or "local" -> include torch, sentence-transformers, transformers, faiss
+  - "gemini" or "cohere" -> exclude heavy deps (API-only, no local models)
+  - missing/empty -> exclude heavy deps (default: keyword search only)
 """
+import json
+import os
 import sys
 
 sys.path.append(SPECPATH)  # so collect_submodules can import the smriti package
 
 from PyInstaller.utils.hooks import collect_submodules
+
+# Read config.json to decide conditional bundling
+config_path = os.path.join(SPECPATH, "config.json")
+embedding_provider = "none"
+if os.path.exists(config_path):
+    try:
+        with open(config_path) as f:
+            cfg = json.load(f)
+        embedding_provider = cfg.get("embedding", {}).get("provider", "none")
+    except Exception:
+        pass
+
+# Heavy deps only needed for local providers (ollama, local)
+needs_local_embeddings = embedding_provider in ("ollama", "local")
 
 hiddenimports = (
     collect_submodules("smriti")  # everything is imported lazily at runtime
@@ -38,16 +54,22 @@ hiddenimports = (
     ]
 )
 
-semantics_excludes = [
-    "torch",
-    "torchvision",
-    "torchaudio",
-    "sentence_transformers",
-    "transformers",
-    "faiss",
+# Always exclude these (never needed)
+base_excludes = [
     "chromadb",
     "onnxruntime",
 ]
+
+# Conditionally exclude heavy embedding deps
+if not needs_local_embeddings:
+    base_excludes.extend([
+        "torch",
+        "torchvision",
+        "torchaudio",
+        "sentence_transformers",
+        "transformers",
+        "faiss",
+    ])
 
 a = Analysis(
     ["run_backend.py"],
@@ -57,7 +79,7 @@ a = Analysis(
     hiddenimports=hiddenimports,
     hookspath=[],
     runtime_hooks=[],
-    excludes=semantics_excludes,
+    excludes=base_excludes,
     noarchive=False,
 )
 
