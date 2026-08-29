@@ -48,18 +48,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
           gap: '10px',
           width: '100%',
           padding: '7px 10px',
-          borderRadius: '8px',
+          borderRadius: '9999px',
           border: 'none',
-          background: isActive ? 'var(--bg-card-hover)' : 'transparent',
+          background: isActive ? 'var(--glass-highlight)' : 'transparent',
           color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
           fontSize: '13px',
-          fontWeight: isActive ? 600 : 450,
+          fontWeight: isActive ? 650 : 500,
           cursor: 'pointer',
           textAlign: 'left',
           transition: 'background 0.12s ease, color 0.12s ease',
           overflow: 'hidden'
         }}
-        onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.background = 'var(--bg-card)'; }}
+        onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.background = 'var(--glass-highlight)'; }}
         onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.background = 'transparent'; }}
       >
         <Icon size={15} color={isActive ? 'var(--brand)' : 'var(--text-tertiary)'} style={{ flexShrink: 0 }} />
@@ -80,6 +80,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   return (
     <aside
+      className="glass-chrome glass-sidebar"
       style={{
         width: '240px',
         height: '100%',
@@ -87,9 +88,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
         display: 'flex',
         flexDirection: 'column',
         padding: '14px 10px 12px',
-        border: '1px solid var(--border-subtle)',
-        borderRadius: '12px',
-        background: 'var(--bg-sidebar)',
         overflow: 'hidden'
       }}
     >
@@ -123,9 +121,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
           gap: '8px',
           padding: '7px 10px',
           marginBottom: '8px',
-          background: 'var(--bg-input)',
-          border: '1px solid var(--border-subtle)',
-          borderRadius: '8px',
+          background: 'var(--glass-highlight)',
+          border: '1px solid transparent',
+          borderRadius: '9999px',
           color: 'var(--text-tertiary)',
           fontSize: '12.5px',
           cursor: 'pointer',
@@ -159,9 +157,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <div
           style={{
             padding: '10px 12px',
-            borderRadius: '10px',
-            background: 'var(--bg-card)',
-            border: '1px solid var(--border-subtle)',
+            borderRadius: '16px',
+            background: 'var(--glass-highlight)',
+            border: '1px solid var(--glass-border)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between'
@@ -184,8 +182,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              borderRadius: '8px',
-              border: '1px solid var(--border-subtle)',
+              borderRadius: '9999px',
+              border: '1px solid var(--glass-border)',
               background: 'transparent',
               color: 'var(--text-secondary)',
               cursor: 'pointer',

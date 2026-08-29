@@ -5,7 +5,7 @@ export const Hero = () => (
     <div className="hero__image" aria-hidden="true" />
     <div className="hero__veil" aria-hidden="true" />
     <div className="hero__center">
-      <h1 id="hero-title">The memory layer for<br />your AI.</h1>
+      <h1 id="hero-title" className="hero__title"><span className="hero__title-line">The memory layer for</span><br className="hero__br" />your AI Agent.</h1>
       <a className="hero__download" href="#download"><Download size={17} />Download for Windows</a>
     </div>
     <aside className="download-card" aria-label="Download Smriti for Windows">

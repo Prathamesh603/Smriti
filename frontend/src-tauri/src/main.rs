@@ -73,6 +73,112 @@ fn log(app: &AppHandle, message: &str) {
     );
 }
 
+fn startup_pref_path(app: &AppHandle) -> Result<PathBuf, String> {
+    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir.join("startup.json"))
+}
+
+fn load_startup_choice(app: &AppHandle) -> Option<bool> {
+    let path = startup_pref_path(app).ok()?;
+    let text = std::fs::read_to_string(path).ok()?;
+    serde_json::from_str::<bool>(&text).ok()
+}
+
+fn save_startup_choice(app: &AppHandle, enabled: bool) -> Result<(), String> {
+    let path = startup_pref_path(app)?;
+    std::fs::write(path, serde_json::to_string(&enabled).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[cfg(windows)]
+fn set_windows_startup(enabled: bool) -> Result<(), String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let exe_value = format!("\"{}\"", exe.display());
+    let status = if enabled {
+        Command::new("reg")
+            .args([
+                "add",
+                "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
+                "/v",
+                "Smriti",
+                "/t",
+                "REG_SZ",
+                "/d",
+                &exe_value,
+                "/f",
+            ])
+            .status()
+    } else {
+        Command::new("reg")
+            .args([
+                "delete",
+                "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
+                "/v",
+                "Smriti",
+                "/f",
+            ])
+            .status()
+    }
+    .map_err(|e| e.to_string())?;
+
+    if !status.success() {
+        return Err(format!("windows startup registration failed with exit code {:?}", status.code()));
+    }
+
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn set_windows_startup(_enabled: bool) -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg(windows)]
+fn prompt_startup_permission() -> bool {
+    let output = Command::new("powershell")
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            "$answer = [System.Windows.Forms.MessageBox]::Show('Allow Smriti to start automatically when Windows starts and launch its memory backend in the background?', 'Smriti', [System.Windows.Forms.MessageBoxButtons]::YesNo, [System.Windows.Forms.MessageBoxIcon]::Question); if ($answer -eq [System.Windows.Forms.DialogResult]::Yes) { 'YES' } else { 'NO' }",
+        ])
+        .output();
+
+    match output {
+        Ok(result) => {
+            let stdout = String::from_utf8_lossy(&result.stdout).trim().to_string();
+            stdout == "YES"
+        }
+        Err(_) => false,
+    }
+}
+
+#[cfg(not(windows))]
+fn prompt_startup_permission() -> bool {
+    false
+}
+
+fn ensure_startup_permission(app: &AppHandle) -> bool {
+    if let Some(saved) = load_startup_choice(app) {
+        let _ = set_windows_startup(saved);
+        return saved;
+    }
+
+    let enabled = prompt_startup_permission();
+
+    if let Err(err) = save_startup_choice(app, enabled) {
+        log(app, &format!("failed to persist startup preference: {err}"));
+    }
+
+    if let Err(err) = set_windows_startup(enabled) {
+        log(app, &format!("failed to update Windows startup registration: {err}"));
+    }
+
+    enabled
+}
+
 /// Ask `port` who it is by fetching /api/setup/status over a raw socket.
 /// No HTTP client dependency needed for one GET.
 fn probe_port(port: u16) -> PortState {
@@ -226,6 +332,8 @@ fn main() {
         .manage(BackendChild(Mutex::new(None)))
         .invoke_handler(tauri::generate_handler![extension_path, open_in_explorer])
         .setup(|app| {
+            let _ = ensure_startup_permission(app.handle());
+
             // Resolve/spawn the engine BEFORE the window exists so the very
             // first page load already knows the right API base.
             let (port, failure) = match start_backend(app.handle()) {

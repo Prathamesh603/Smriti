@@ -71,7 +71,7 @@ export const MemoryCard: React.FC<MemoryCardProps> = ({
 
   return (
     <div
-      className="glass-panel anim-rise"
+      className="glass-panel glass-panel-hover anim-rise"
       onClick={() => onViewDetails?.(memory.id)}
       style={{
         padding: '16px 18px',
@@ -79,19 +79,7 @@ export const MemoryCard: React.FC<MemoryCardProps> = ({
         flexDirection: 'column',
         gap: '10px',
         cursor: 'pointer',
-        position: 'relative',
-        background: 'var(--bg-card)',
-        border: '1px solid var(--border-subtle)',
-        borderRadius: '10px',
-        transition: 'all 0.15s ease'
-      }}
-      onMouseEnter={(e) => {
-        e.currentTarget.style.background = 'var(--bg-input)';
-        e.currentTarget.style.borderColor = 'var(--border-hover)';
-      }}
-      onMouseLeave={(e) => {
-        e.currentTarget.style.background = 'var(--bg-card)';
-        e.currentTarget.style.borderColor = 'var(--border-subtle)';
+        position: 'relative'
       }}
     >
       {/* Card Top Row */}

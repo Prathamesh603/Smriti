@@ -10,14 +10,14 @@ interface VaultViewProps {
 }
 
 const SOURCE_META: Record<string, { label: string; icon: any; color: string }> = {
-  chatgpt: { label: 'AI Conversations', icon: MessageSquare, color: 'var(--accent)' },
-  claude: { label: 'AI Conversations', icon: MessageSquare, color: 'var(--accent)' },
-  gemini: { label: 'AI Conversations', icon: MessageSquare, color: 'var(--accent)' },
-  web: { label: 'Web & Articles', icon: Globe, color: 'var(--accent)' },
-  x: { label: 'X / Twitter', icon: Sparkles, color: 'var(--accent)' },
-  youtube: { label: 'Video & Media', icon: Video, color: 'var(--accent)' },
-  email: { label: 'Emails', icon: Mail, color: 'var(--accent)' },
-  vscode: { label: 'Code Sessions', icon: Code, color: 'var(--accent)' },
+  chatgpt: { label: 'AI Conversations', icon: MessageSquare, color: 'var(--color-ai)' },
+  claude: { label: 'AI Conversations', icon: MessageSquare, color: 'var(--color-ai)' },
+  gemini: { label: 'AI Conversations', icon: MessageSquare, color: 'var(--color-ai)' },
+  web: { label: 'Web & Articles', icon: Globe, color: 'var(--color-web)' },
+  x: { label: 'X / Twitter', icon: Sparkles, color: 'var(--color-social)' },
+  youtube: { label: 'Video & Media', icon: Video, color: 'var(--color-media)' },
+  email: { label: 'Emails', icon: Mail, color: 'var(--color-mail)' },
+  vscode: { label: 'Code Sessions', icon: Code, color: 'var(--color-code)' },
 };
 
 function getSourceDetails(source: string) {

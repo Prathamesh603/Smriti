@@ -6,7 +6,7 @@ const API = API_BASE;
 
 const chipStyle: React.CSSProperties = {
   display: 'inline-flex', alignItems: 'center', gap: '6px',
-  background: 'var(--bg-sidebar)', border: '1px solid var(--border-subtle)',
+  background: 'var(--glass-highlight)', border: '1px solid var(--glass-border)',
   borderRadius: '10px', padding: '6px 12px',
   color: 'var(--text-secondary)', fontSize: '12px', fontWeight: 600,
   cursor: 'pointer', boxShadow: 'var(--shadow-card)', fontFamily: 'inherit'
@@ -56,18 +56,31 @@ interface SimNode extends GraphNode {
   vy: number;
 }
 
-// Muted, blume-school hues — distinguishable in a legend without turning
-// the canvas into a rainbow.
 const TYPE_COLORS: Record<string, string> = {
-  person: '#5fa97a',
-  organization: '#9172f8',
-  tool: '#75b7fb',
-  project: '#f4a300',
-  place: '#ff7f50',
-  concept: '#e64980',
+  person: '#00D26A',
+  organization: '#A855F7',
+  tool: '#3B82F6',
+  project: '#FACC15',
+  place: '#EF4444',
+  concept: '#EC4899',
 };
 
-const colorFor = (type: string) => TYPE_COLORS[type?.toLowerCase()] || '#9172f8';
+const NODE_PALETTE = ['#3B82F6', '#EC4899', '#00D26A', '#FACC15', '#EF4444', '#A855F7', '#06B6D4', '#F97316'];
+
+const hashName = (name: string) => {
+  let h = 0;
+  for (let i = 0; i < name.length; i++) h = ((h << 5) - h + name.charCodeAt(i)) | 0;
+  return Math.abs(h);
+};
+
+const colorFor = (type: string, name?: string) => {
+  // If there's a specific type color and the type isn't the catch-all 'concept', use it
+  const typeColor = TYPE_COLORS[type?.toLowerCase()];
+  if (typeColor && type?.toLowerCase() !== 'concept') return typeColor;
+  // For 'concept' or unknown types, distribute colors by name hash
+  if (name) return NODE_PALETTE[hashName(name) % NODE_PALETTE.length];
+  return typeColor || '#9172f8';
+};
 
 export const GraphView: React.FC<{ onSelectMemory?: (id: string) => void }> = ({ onSelectMemory }) => {
   const [nodes, setNodes] = useState<GraphNode[]>([]);
@@ -542,13 +555,13 @@ export const GraphView: React.FC<{ onSelectMemory?: (id: string) => void }> = ({
                     onClick={() => selectEntity(n)}
                   >
                     {isSelected && (
-                      <circle r={r} fill="none" stroke={colorFor(n.type)} strokeWidth={2} opacity={0.6}>
+                      <circle r={r} fill="none" stroke={colorFor(n.type, n.name)} strokeWidth={2} opacity={0.6}>
                         <animate attributeName="r" values={`${r};${r + 12};${r}`} dur="1.6s" repeatCount="indefinite" />
                         <animate attributeName="opacity" values="0.6;0.05;0.6" dur="1.6s" repeatCount="indefinite" />
                       </circle>
                     )}
-                    <circle r={r + 4} fill={colorFor(n.type)} opacity={isSelected ? 0.35 : 0.15} />
-                    <circle r={r} fill={colorFor(n.type)} stroke={isSelected ? 'var(--brand)' : 'var(--bg)'} strokeWidth={isSelected ? 2.5 : 1.5} />
+                    <circle r={r + 4} fill={colorFor(n.type, n.name)} opacity={isSelected ? 0.35 : 0.15} />
+                    <circle r={r} fill={colorFor(n.type, n.name)} stroke={isSelected ? 'var(--brand)' : 'var(--bg)'} strokeWidth={isSelected ? 2.5 : 1.5} />
                     <text y={r + 12} fill={isSelected ? 'var(--text-primary)' : 'var(--text-secondary)'} fontSize={isSelected ? 11 : 10} fontWeight={isSelected ? 700 : 400} textAnchor="middle">
                       {n.name.length > 22 ? n.name.slice(0, 20) + '…' : n.name}
                     </text>
@@ -645,7 +658,7 @@ export const GraphView: React.FC<{ onSelectMemory?: (id: string) => void }> = ({
         }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '12px' }}>
             <h3 style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <span style={{ width: 10, height: 10, borderRadius: '50%', background: colorFor(selected.type), display: 'inline-block' }} />
+              <span style={{ width: 10, height: 10, borderRadius: '50%', background: colorFor(selected.type, selected.name), display: 'inline-block' }} />
               {selected.name}
               <span style={{ fontSize: '11px', fontWeight: 400, color: 'var(--text-secondary)' }}>
                 · {selected.type} · {selected.episode_count} memories

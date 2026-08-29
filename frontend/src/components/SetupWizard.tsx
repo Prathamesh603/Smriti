@@ -33,10 +33,12 @@ interface ConfigureResult {
 }
 
 const cardStyle: React.CSSProperties = {
-  background: 'var(--bg-card)',
-  border: '1px solid var(--border-subtle)',
-  borderRadius: '16px',
-  boxShadow: 'var(--shadow-pop)',
+  background: 'var(--glass-bg)',
+  border: '1px solid var(--glass-border)',
+  borderRadius: '20px',
+  boxShadow: 'var(--glass-shadow)',
+  backdropFilter: 'blur(32px) saturate(180%)',
+  WebkitBackdropFilter: 'blur(32px) saturate(180%)',
   width: '100%',
   maxWidth: '520px',
   maxHeight: '90vh',
@@ -51,10 +53,10 @@ const primaryBtn = (disabled: boolean): React.CSSProperties => ({
   gap: '8px',
   width: '100%',
   padding: '11px 18px',
-  borderRadius: '9px',
+  borderRadius: '9999px',
   border: 'none',
   background: disabled ? 'var(--border-subtle)' : 'var(--accent-solid)',
-  color: disabled ? 'var(--text-tertiary)' : '#fff',
+  color: disabled ? 'var(--text-tertiary)' : 'var(--on-accent)',
   fontSize: '13.5px',
   fontWeight: 600,
   cursor: disabled ? 'not-allowed' : 'pointer',
@@ -186,7 +188,7 @@ export const SetupWizard: React.FC<{ onDone: () => void }> = ({ onDone }) => {
     <div
       style={{
         position: 'fixed', inset: 0, zIndex: 10000,
-        background: 'var(--bg)', display: 'flex',
+        background: 'transparent', display: 'flex',
         alignItems: 'center', justifyContent: 'center', padding: '20px',
       }}
     >

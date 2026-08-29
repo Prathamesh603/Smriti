@@ -21,10 +21,12 @@
     const el = document.createElement('div');
     el.className = 'smriti-toast';
     el.style.cssText =
-      'display:flex;align-items:center;gap:10px;padding:12px 16px;border-radius:14px;' +
-      'background:rgba(10,10,10,0.92);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);' +
-      'border:1px solid rgba(255,255,255,0.12);box-shadow:0 12px 40px rgba(0,0,0,0.35);' +
-      'color:' + (ok ? '#f5f5f5' : '#f8a49c') + ';font-size:13px;font-weight:500;max-width:320px;' +
+      'display:flex;align-items:center;gap:10px;padding:12px 16px;border-radius:16px;' +
+      'background:linear-gradient(180deg,rgba(255,255,255,0.82),rgba(255,255,255,0.52));' +
+      'backdrop-filter:blur(32px) saturate(180%);-webkit-backdrop-filter:blur(32px) saturate(180%);' +
+      'border:1px solid rgba(255,255,255,0.7);' +
+      'box-shadow:inset 0 1px 0 rgba(255,255,255,0.86),0 14px 42px rgba(8,40,80,0.16);' +
+      'color:' + (ok ? '#0a0a0a' : '#d0392f') + ';font-size:13px;font-weight:500;max-width:320px;' +
       'transform:translateY(8px);opacity:0;transition:all 0.25s cubic-bezier(0.16,1,0.3,1);';
     el.innerHTML =
       '<img src="' + LOGO_URL + '" alt="" style="width:22px;height:22px;border-radius:7px;flex-shrink:0;display:block;" />' +
@@ -140,11 +142,13 @@
     fab.setAttribute('aria-label', 'Save to Smriti');
     fab.style.cssText =
       'position:fixed;bottom:28px;right:28px;z-index:2147483646;display:flex;align-items:center;gap:8px;' +
-      'padding:10px 18px 10px 12px;border:none;border-radius:9999px;cursor:pointer;' +
-      'background:rgba(10,10,10,0.94);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);' +
-      'border:1px solid rgba(255,255,255,0.14);box-shadow:0 10px 34px rgba(0,0,0,0.3);' +
-      'color:#f5f5f5;font-size:13px;font-weight:600;letter-spacing:-0.01em;' +
-      'font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;' +
+      'padding:10px 18px 10px 12px;border-radius:9999px;cursor:pointer;' +
+      'background:linear-gradient(180deg,rgba(255,255,255,0.72),rgba(255,255,255,0.38));' +
+      'backdrop-filter:blur(32px) saturate(180%);-webkit-backdrop-filter:blur(32px) saturate(180%);' +
+      'border:1px solid rgba(255,255,255,0.7);' +
+      'box-shadow:inset 0 1px 0 rgba(255,255,255,0.86),0 14px 42px rgba(8,40,80,0.16);' +
+      'color:#0a0a0a;font-size:13px;font-weight:600;letter-spacing:-0.01em;' +
+      'font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;' +
       'transition:all 0.2s cubic-bezier(0.16,1,0.3,1);opacity:0;pointer-events:none;';
     fab.innerHTML =
       '<img src="' + LOGO_URL + '" alt="" style="width:24px;height:24px;border-radius:8px;display:block;" />' +

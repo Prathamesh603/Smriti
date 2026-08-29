@@ -131,7 +131,7 @@ export const App: React.FC = () => {
         />
 
         {/* View Router */}
-        <main className="dot-grid" style={{ flex: 1, minWidth: 0, overflowY: 'auto', border: '1px solid var(--border-subtle)', borderRadius: '12px', background: 'transparent' }}>
+        <main className="dot-grid glass-stage" style={{ flex: 1, minWidth: 0, overflowY: 'auto' }}>
           {activeTab === 'timeline' && (
             <TimelineView
               activeFilterTag={activeFilterTag}
@@ -192,7 +192,7 @@ export const App: React.FC = () => {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="glass-panel anim-fade-in"
+            className="glass-chrome anim-fade-in"
             style={{
               width: '100%',
               maxWidth: '750px',
@@ -201,7 +201,8 @@ export const App: React.FC = () => {
               flexDirection: 'column',
               padding: '24px',
               gap: '16px',
-              overflow: 'hidden'
+              overflow: 'hidden',
+              borderRadius: '20px'
             }}
           >
             <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>

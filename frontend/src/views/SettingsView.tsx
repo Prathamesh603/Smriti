@@ -39,7 +39,7 @@ interface ConfigureResult {
 const cardStyle: React.CSSProperties = {
   background: 'var(--bg-card)',
   border: '1px solid var(--border-subtle)',
-  borderRadius: '12px',
+  borderRadius: '16px',
   padding: '20px',
 };
 
@@ -48,10 +48,10 @@ const btnPrimary: React.CSSProperties = {
   alignItems: 'center',
   gap: '6px',
   padding: '8px 14px',
-  borderRadius: '8px',
+  borderRadius: '9999px',
   border: 'none',
   background: 'var(--accent-solid)',
-  color: '#fff',
+  color: 'var(--on-accent)',
   fontSize: '12.5px',
   fontWeight: 600,
   cursor: 'pointer',
@@ -488,9 +488,9 @@ export const SettingsView: React.FC = () => {
                 gap: '8px',
                 width: '100%',
                 padding: '8px 10px',
-                borderRadius: '8px',
+                borderRadius: '9999px',
                 border: 'none',
-                background: isActive ? 'var(--bg-card-hover)' : 'transparent',
+                background: isActive ? 'var(--glass-highlight)' : 'transparent',
                 color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
                 fontSize: '12.5px',
                 fontWeight: isActive ? 600 : 450,
@@ -498,7 +498,7 @@ export const SettingsView: React.FC = () => {
                 textAlign: 'left',
                 transition: 'all 0.12s ease',
               }}
-              onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.background = 'var(--bg-card)'; }}
+              onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.background = 'var(--glass-highlight)'; }}
               onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.background = 'transparent'; }}
             >
               <Icon size={14} color={isActive ? 'var(--brand)' : 'var(--text-tertiary)'} style={{ flexShrink: 0 }} />

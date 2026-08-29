@@ -155,7 +155,7 @@ export const SpotlightModal: React.FC<SpotlightModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="glass-panel anim-fade-in"
+        className="glass-chrome anim-fade-in"
         style={{
           width: '100%',
           maxWidth: '680px',
@@ -163,8 +163,7 @@ export const SpotlightModal: React.FC<SpotlightModalProps> = ({
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden',
-          border: '1px solid var(--border-active)',
-          boxShadow: 'var(--shadow-pop)'
+          borderRadius: '20px'
         }}
       >
         {/* Modal Tabs Header */}
@@ -183,7 +182,7 @@ export const SpotlightModal: React.FC<SpotlightModalProps> = ({
               onClick={() => setActiveTab('search')}
               style={{
                 padding: '6px 14px',
-                borderRadius: '8px',
+                borderRadius: '9999px',
                 border: 'none',
                 background: activeTab === 'search' ? 'var(--accent-soft)' : 'transparent',
                 color: activeTab === 'search' ? 'var(--accent-strong)' : 'var(--text-secondary)',
@@ -202,7 +201,7 @@ export const SpotlightModal: React.FC<SpotlightModalProps> = ({
               onClick={() => setActiveTab('url')}
               style={{
                 padding: '6px 14px',
-                borderRadius: '8px',
+                borderRadius: '9999px',
                 border: 'none',
                 background: activeTab === 'url' ? 'var(--accent-soft)' : 'transparent',
                 color: activeTab === 'url' ? 'var(--accent-strong)' : 'var(--text-secondary)',
@@ -221,7 +220,7 @@ export const SpotlightModal: React.FC<SpotlightModalProps> = ({
               onClick={() => setActiveTab('note')}
               style={{
                 padding: '6px 14px',
-                borderRadius: '8px',
+                borderRadius: '9999px',
                 border: 'none',
                 background: activeTab === 'note' ? 'var(--accent-soft)' : 'transparent',
                 color: activeTab === 'note' ? 'var(--accent-strong)' : 'var(--text-secondary)',
@@ -346,10 +345,10 @@ export const SpotlightModal: React.FC<SpotlightModalProps> = ({
                 disabled={loading || !urlInput.trim()}
                 style={{
                   padding: '10px 18px',
-                  borderRadius: '8px',
+                  borderRadius: '9999px',
                   border: 'none',
                   background: 'var(--accent-solid)',
-                  color: '#fff',
+                  color: 'var(--on-accent)',
                   fontWeight: 600,
                   fontSize: '13px',
                   cursor: loading ? 'not-allowed' : 'pointer',
@@ -408,10 +407,10 @@ export const SpotlightModal: React.FC<SpotlightModalProps> = ({
                 disabled={loading || !noteContent.trim()}
                 style={{
                   padding: '10px 18px',
-                  borderRadius: '8px',
+                  borderRadius: '9999px',
                   border: 'none',
                   background: 'var(--accent-solid)',
-                  color: '#fff',
+                  color: 'var(--on-accent)',
                   fontWeight: 600,
                   fontSize: '13px',
                   cursor: loading ? 'not-allowed' : 'pointer',

@@ -5,36 +5,50 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Smriti</title>
   <style>
-    /* Smriti linen theme — matches the web app's light mode */
+    /* Ink-on-white + landing glass — no wallpaper */
     * { margin: 0; padding: 0; box-sizing: border-box; }
+    html { background: #fcfcfa; }
     body {
       width: 380px;
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      background: #f6f2e9;
-      color: #1c1b16;
-      padding: 18px;
+      font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+      background: #fcfcfa;
+      color: #0a0a0a;
+      padding: 14px;
+      -webkit-font-smoothing: antialiased;
     }
+
+    .glass {
+      isolation: isolate;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.42));
+      border: 1px solid rgba(255, 255, 255, 0.7);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.86), inset 0 -1px 0 rgba(255, 255, 255, 0.12), 0 10px 28px rgba(8, 40, 80, 0.08);
+      backdrop-filter: blur(32px) saturate(180%);
+      -webkit-backdrop-filter: blur(32px) saturate(180%);
+    }
+
     .header {
       display: flex;
       align-items: center;
-      gap: 12px;
-      margin-bottom: 14px;
+      gap: 10px;
+      margin-bottom: 12px;
+      padding: 8px 12px 8px 8px;
+      border-radius: 9999px;
     }
     .logo { width: 34px; height: 34px; flex-shrink: 0; }
-    .logo img { width: 34px; height: 34px; border-radius: 9px; display: block; }
+    .logo img { width: 34px; height: 34px; border-radius: 11px; display: block; }
     .header-text { flex: 1; min-width: 0; }
     .header-text h1 {
       font-family: Georgia, 'Times New Roman', serif;
-      font-size: 18px; font-weight: 400; color: #1c1b16; letter-spacing: 0.005em;
+      font-size: 18px; font-weight: 400; color: #0a0a0a; letter-spacing: -0.02em;
     }
-    .header-text p { font-size: 11px; color: #8a8270; margin-top: 1px; }
+    .header-text p { font-size: 11px; color: #71717a; margin-top: 1px; }
 
     .status-bar {
       display: flex;
       align-items: center;
       gap: 8px;
       padding: 8px 12px;
-      border-radius: 8px;
+      border-radius: 9999px;
       font-size: 12px;
       margin-bottom: 12px;
       font-weight: 500;
@@ -45,44 +59,42 @@
     .status-bar.connected .status-dot { background: #3e7a55; }
     .status-bar.disconnected .status-dot { background: #d0392f; }
 
-    /* Page preview card */
     .page-card {
       display: flex;
       align-items: flex-start;
       gap: 11px;
       padding: 12px;
-      background: #faf7f0;
-      border: 1px solid #e6dfd0;
-      border-radius: 10px;
+      border-radius: 16px;
       margin-bottom: 12px;
     }
     .page-icon {
       width: 34px; height: 34px;
-      border-radius: 8px;
-      background: rgba(145, 114, 248, 0.12);
+      border-radius: 9999px;
+      background: rgba(10, 10, 10, 0.06);
       display: flex; align-items: center; justify-content: center;
-      color: #5b3ed1;
+      color: #0a0a0a;
       flex-shrink: 0;
     }
     .page-info { min-width: 0; flex: 1; }
     .page-title {
-      font-size: 13px; font-weight: 600; color: #1c1b16;
+      font-size: 13px; font-weight: 600; color: #0a0a0a;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     .page-url {
-      font-size: 11px; color: #8a8270; margin-top: 3px;
+      font-size: 11px; color: #71717a; margin-top: 3px;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
 
     .btn {
       width: 100%;
-      padding: 12px;
+      padding: 11px 18px;
       border: none;
-      border-radius: 8px;
+      border-radius: 9999px;
       font-size: 14px;
       font-weight: 600;
+      letter-spacing: -0.01em;
       cursor: pointer;
-      transition: all 0.2s;
+      transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -90,31 +102,28 @@
       font-family: inherit;
     }
     .btn:active { transform: scale(0.98); }
-    .btn-primary { background: #6d4ee3; color: #ffffff; }
-    .btn-primary:hover { background: #5b3ed1; }
+    .btn-primary { background: #0a0a0a; color: #ffffff; border: 1.5px solid #0a0a0a; }
+    .btn-primary:hover { background: #1a1a1a; transform: translateY(-1px); }
     .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
 
-    /* Stats + dashboard row */
     .quick-row { display: flex; gap: 8px; margin-top: 10px; }
     .quick-card {
       flex: 1;
       display: flex; align-items: center; justify-content: center; gap: 7px;
       padding: 9px 10px;
-      background: #fbf9f4;
-      border: 1px solid #e6dfd0;
-      border-radius: 8px;
-      font-size: 12px; font-weight: 500; color: #5e5747;
+      border-radius: 9999px;
+      font-size: 12px; font-weight: 500; color: #52525b;
       font-family: inherit;
     }
-    button.quick-card { cursor: pointer; transition: all 0.15s; }
-    button.quick-card:hover { border-color: #d4cbb8; color: #5b3ed1; background: #fffef9; }
+    button.quick-card { cursor: pointer; transition: background 0.15s ease, color 0.15s ease; }
+    button.quick-card:hover { background: rgba(255, 255, 255, 0.88); color: #0a0a0a; }
     .quick-card svg { flex-shrink: 0; }
-    .quick-card strong { color: #1c1b16; font-weight: 700; }
+    .quick-card strong { color: #0a0a0a; font-weight: 700; }
 
     .result {
       margin-top: 12px;
       padding: 10px 12px;
-      border-radius: 8px;
+      border-radius: 16px;
       font-size: 12px;
       line-height: 1.5;
       display: none;
@@ -125,7 +134,7 @@
     }
     .result.success { background: rgba(62, 122, 85, 0.1); border: 1px solid rgba(62, 122, 85, 0.28); color: #3e7a55; display: block; }
     .result.error { background: rgba(208, 57, 47, 0.08); border: 1px solid rgba(208, 57, 47, 0.26); color: #d0392f; display: block; }
-    .result .result-meta { margin-top: 4px; color: #5e5747; }
+    .result .result-meta { margin-top: 4px; color: #52525b; }
     @keyframes fadeIn { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: translateY(0); } }
     .spinner { width: 16px; height: 16px; border: 2px solid rgba(255, 255, 255, 0.3); border-top-color: #ffffff; border-radius: 50%; animation: spin 0.6s linear infinite; flex-shrink: 0; }
     @keyframes spin { to { transform: rotate(360deg); } }
@@ -133,18 +142,18 @@
     .footer {
       margin-top: 14px;
       padding-top: 10px;
-      border-top: 1px solid #e6dfd0;
+      border-top: 1px solid #e4e4e7;
       font-size: 10.5px;
-      color: #8a8270;
+      color: #71717a;
       display: flex;
       align-items: center;
       justify-content: space-between;
     }
-    .footer .brand-deva { font-family: Georgia, serif; color: #5b3ed1; letter-spacing: 0.04em; }
+    .footer .brand-deva { font-family: Georgia, serif; color: #0a0a0a; letter-spacing: 0.04em; }
   </style>
 </head>
 <body>
-  <div class="header">
+  <div class="header glass">
     <div class="logo">
       <img src="logo.png" alt="Smriti" width="34" height="34" />
     </div>
@@ -159,7 +168,7 @@
     <span id="statusText">Connecting...</span>
   </div>
 
-  <div class="page-card">
+  <div class="page-card glass">
     <div class="page-icon">
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
     </div>
@@ -175,11 +184,11 @@
   </button>
 
   <div class="quick-row" id="quickRow" style="display:none;">
-    <div class="quick-card">
+    <div class="quick-card glass">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/></svg>
       <span><strong id="memCount">—</strong> memories</span>
     </div>
-    <button class="quick-card" id="dashBtn">
+    <button class="quick-card glass" id="dashBtn">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h7v9H3z"/><path d="M14 3h7v5h-7z"/><path d="M14 12h7v9h-7z"/><path d="M3 16h7v5H3z"/></svg>
       <span>Dashboard</span>
     </button>

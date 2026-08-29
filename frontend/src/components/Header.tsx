@@ -8,15 +8,13 @@ interface HeaderProps {
 export const Header: React.FC<HeaderProps> = ({ onOpenSpotlight }) => {
   return (
     <header
+      className="glass-chrome glass-nav-bar"
       style={{
         height: '52px',
-        padding: '0 12px',
+        padding: '0 10px 0 8px',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
-        border: '1px solid var(--border-subtle)',
-        borderRadius: '12px',
-        background: 'var(--bg-sidebar)',
         flexShrink: 0
       }}
     >
@@ -31,9 +29,9 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSpotlight }) => {
           width: 'clamp(160px, 34vw, 360px)',
           minWidth: 0,
           flexShrink: 1,
-          background: 'var(--bg-input)',
-          border: '1px solid var(--border-hover)',
-          borderRadius: '8px',
+          background: 'var(--glass-highlight)',
+          border: '1px solid transparent',
+          borderRadius: '9999px',
           color: 'var(--text-tertiary)',
           fontSize: '13px',
           cursor: 'pointer',
@@ -49,11 +47,11 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSpotlight }) => {
             gap: '2px',
             fontSize: '10px',
             fontFamily: 'var(--font-mono)',
-            background: 'var(--border-subtle)',
+            background: 'var(--accent-soft)',
             padding: '2px 5px',
-            borderRadius: '4px',
+            borderRadius: '9999px',
             color: 'var(--text-tertiary)',
-            border: '1px solid var(--border-hover)'
+            border: 'none'
           }}
         >
           <Command size={9} /> K
@@ -65,13 +63,13 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSpotlight }) => {
         <button
           onClick={onOpenSpotlight}
           style={{
-            padding: '6px 12px',
-            borderRadius: '6px',
-            border: '1px solid var(--border-hover)',
-            background: 'transparent',
-            color: 'var(--text-primary)',
+            padding: '6px 14px',
+            borderRadius: '9999px',
+            border: '1.5px solid var(--accent-solid)',
+            background: 'var(--accent-solid)',
+            color: 'var(--on-accent)',
             fontSize: '12px',
-            fontWeight: 500,
+            fontWeight: 600,
             cursor: 'pointer',
             display: 'flex',
             alignItems: 'center',
@@ -90,9 +88,9 @@ export const Header: React.FC<HeaderProps> = ({ onOpenSpotlight }) => {
             width: '32px',
             height: '32px',
             borderRadius: '50%',
-            border: '1px solid var(--accent-border)',
-            background: 'var(--accent-soft)',
-            color: 'var(--accent-strong)',
+            border: '1px solid var(--glass-border)',
+            background: 'var(--glass-highlight)',
+            color: 'var(--text-primary)',
             cursor: 'pointer',
             display: 'flex',
             alignItems: 'center',
