@@ -55,16 +55,18 @@ const plans = [
 
 export const PricingSection = () => {
   return (
-    <section id="pricing" style={{ background: '#fafafa', borderTop: '1px solid #e4e4e7', padding: '96px 0' }}>
+    <section id="pricing" style={{ background: '#fff', borderTop: '1px solid #e4e4e7', padding: '96px 0' }}>
       <div className="wrap">
+        {/* Section header */}
         <div className="kicker rv"><span className="kicker-dot" />PRICING</div>
-        <h2 className="serif rv" style={{ fontSize: 'clamp(28px, 4vw, 44px)', marginBottom: 12 }}>
+        <h2 className="serif rv" style={{ fontSize: 'clamp(28px, 4vw, 44px)', marginBottom: 12, lineHeight: 1.1, fontFamily: 'Inter, system-ui, sans-serif', fontWeight: 400, letterSpacing: '-.03em', color: '#1a1a1a' }}>
           Simple, honest pricing.
         </h2>
-        <p className="rv" style={{ fontSize: 15, color: '#52525b', marginBottom: 52, lineHeight: 1.65 }}>
+        <p className="rv" style={{ fontSize: 15, color: '#52525b', marginBottom: 52, lineHeight: 1.65, maxWidth: 520 }}>
           No hidden fees. No data leaving your machine.
         </p>
 
+        {/* Three-column layout */}
         <div className="rv" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 20 }}>
           {plans.map(plan => (
             <div key={plan.id} style={{

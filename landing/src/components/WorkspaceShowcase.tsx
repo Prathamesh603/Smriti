@@ -13,11 +13,12 @@ const logoFiles = [
   ['Google', 'google', '/logos/google-logo_svgstack_com_50421787993661.svg'],
   ['Grok', 'grok', '/logos/grok-ai-app-logo_svgstack_com_37211787993589.svg'],
   ['Mistral', 'mistral', '/logos/mistral-ai-app-logo_svgstack_com_37351787993569.svg'],
+  ['Codex', 'codex', '/logos/Codex_OpenAi.png'],
   ['Ollama', 'ollama', '/logos/ollama-logo_svgstack_com_71401787994282.svg'],
   ['OpenCode', 'opencode', '/logos/opencode_logo.png'],
   ['Qwen', 'qwen', '/logos/qwenlm-app-logo_svgstack_com_37531787993612.svg'],
   ['VS Code', 'vscode', '/logos/visual-studio-code-logo_svgstack_com_31541787994215.svg'],
-  ['X', 'x', '/logos/x-icon_svgstack_com_5641787993834.svg'],
+  ['X', 'x', '/logos/X.png'],
   ['YouTube', 'youtube', '/logos/youtube-ios-app-logo_svgstack_com_71531787993892.svg'],
 ] as const;
 
@@ -34,12 +35,14 @@ const AppChip = ({ app }: { app: (typeof logoFiles)[number] }) => {
 
 export const WorkspaceShowcase = () => (
   <section className="workspace rv" aria-labelledby="workspace-title">
-    <div className="workspace__heading"><span className="workspace__kicker">ONE MEMORY LAYER</span><h2 id="workspace-title">Works everywhere<br /><em>you already work.</em></h2><p>Smriti connects the things you save with the tools you use to think, write, build, and ship.</p></div>
+    <div className="workspace__heading"><span className="workspace__kicker">ONE MEMORY LAYER</span><h2 id="workspace-title" style={{ fontFamily: 'Inter, system-ui, sans-serif', fontWeight: 400, letterSpacing: '-.03em' }}>Works everywhere<br /><em style={{ fontFamily: 'Inter, system-ui, sans-serif', fontWeight: 400, fontStyle: 'italic', color: '#71717a' }}>you already work.</em></h2><p>Smriti connects the things you save with the tools you use to think, write, build, and ship.</p></div>
     <div className="workspace__stage">
       <div className="workspace__marquee" aria-hidden="true">
         <div className="workspace__marquee-track">
-          {logoFiles.map(app => <AppChip app={app} key={app[1]} />)}
-          {logoFiles.map(app => <AppChip app={app} key={`${app[1]}-copy`} />)}
+          <div className="workspace__marquee-inner">
+            {logoFiles.map(app => <AppChip app={app} key={app[1]} />)}
+            {logoFiles.map(app => <AppChip app={app} key={`${app[1]}-copy`} />)}
+          </div>
         </div>
       </div>
       <div className="laptop">

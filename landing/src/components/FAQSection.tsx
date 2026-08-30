@@ -13,12 +13,12 @@ export const FAQSection = () => {
   const [open, setOpen] = useState<number | null>(0);
 
   return (
-    <section id="faqs" style={{ background: '#fff', borderTop: '1px solid #e4e4e7', padding: '96px 0' }}>
+    <section id="faqs" style={{ background: '#fafafa', borderTop: '1px solid #e4e4e7', padding: '96px 0' }}>
       <div className="wrap" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 80, alignItems: 'start' }}>
         {/* Left */}
         <div className="rv">
           <div className="kicker"><span className="kicker-dot" />FAQS</div>
-          <h2 className="serif" style={{ fontSize: 'clamp(28px, 3.5vw, 42px)', lineHeight: 1.1, marginTop: 8, marginBottom: 20 }}>
+          <h2 className="serif" style={{ fontSize: 'clamp(28px, 3.5vw, 42px)', lineHeight: 1.1, marginTop: 8, marginBottom: 20, fontFamily: 'Inter, system-ui, sans-serif', fontWeight: 400, letterSpacing: '-.03em', color: '#1a1a1a' }}>
             Questions<br />answered.
           </h2>
           <p style={{ fontSize: 15, color: '#52525b', lineHeight: 1.65 }}>
