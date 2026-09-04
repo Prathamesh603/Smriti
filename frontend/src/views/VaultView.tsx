@@ -1,12 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { FolderKanban, Tag as TagIcon, MessageSquare, Globe, Video, Mail, FileText, Code, Sparkles } from 'lucide-react';
+import { FolderOpen, Tag as TagIcon, MessageSquare, Globe, Video, Mail, FileText, Code, Sparkles, Hash } from 'lucide-react';
+import { EmptyState } from '../components/ui/EmptyState';
+import { LoadingState } from '../components/ui/LoadingState';
 import { API_BASE } from '../api';
 
 interface SourceFacet { source: string; count: number }
 interface TagFacet { tag: string; count: number }
 
 interface VaultViewProps {
-  onTagSelect: (tag: string) => void;
+  onTagSelect: (tag: string | null) => void;
 }
 
 const SOURCE_META: Record<string, { label: string; icon: any; color: string }> = {
@@ -22,7 +24,7 @@ const SOURCE_META: Record<string, { label: string; icon: any; color: string }> =
 
 function getSourceDetails(source: string) {
   return (
-    SOURCE_META[source] || { label: source.toUpperCase(), icon: FileText, color: 'var(--accent)' }
+    SOURCE_META[source] || { label: source.charAt(0).toUpperCase() + source.slice(1), icon: FileText, color: 'var(--accent)' }
   );
 }
 
@@ -36,7 +38,6 @@ export const VaultView: React.FC<VaultViewProps> = ({ onTagSelect }) => {
       try {
         const res = await fetch(`${API_BASE}/api/facets`);
         const data = await res.json();
-        // API returns arrays of {source,count} / {tag,count}
         setSources(Array.isArray(data?.sources) ? data.sources : []);
         setTags(Array.isArray(data?.tags) ? data.tags : []);
       } catch {
@@ -48,7 +49,7 @@ export const VaultView: React.FC<VaultViewProps> = ({ onTagSelect }) => {
     })();
   }, []);
 
-  // group sources into categories (chatgpt+claude+gemini -> one card etc.)
+  // Group sources into categories
   const grouped = new Map<string, { label: string; icon: any; color: string; count: number }>();
   for (const s of sources) {
     const meta = getSourceDetails(s.source);
@@ -59,93 +60,101 @@ export const VaultView: React.FC<VaultViewProps> = ({ onTagSelect }) => {
   }
   const cards = [...grouped.entries()].sort((a, b) => b[1].count - a[1].count);
 
+  if (loading) return <LoadingState message="Loading knowledge base…" />;
+
   return (
-    <div style={{ padding: '28px 32px', maxWidth: '1080px', margin: '0 auto', width: '100%' }}>
+    <div style={{ padding: '32px', maxWidth: '1000px', margin: '0 auto', width: '100%', display: 'flex', flexDirection: 'column', gap: '40px' }}>
       {/* Header */}
-      <div style={{ marginBottom: '32px' }}>
-        <h2 className="brand-mark" style={{ fontSize: '27px', color: 'var(--text-primary)' }}>
-          Knowledge <span className="gradient-text">Vault</span>
+      <div>
+        <h2 style={{ fontSize: '24px', fontWeight: 600, color: 'var(--text-primary)', margin: '0 0 8px 0', letterSpacing: '-0.02em' }}>
+          Knowledge
         </h2>
-        <p style={{ fontSize: '13px', color: 'var(--text-secondary)', marginTop: '4px' }}>
-          Everything you've remembered, organized by where it came from
+        <p style={{ fontSize: '14px', color: 'var(--text-secondary)', margin: 0 }}>
+          Everything you've remembered, organized by where it came from.
         </p>
       </div>
 
-      {loading && (
-        <p style={{ fontSize: '13px', color: 'var(--text-tertiary)' }}>Loading vault…</p>
-      )}
-
       {/* Source Collections */}
-      {!loading && cards.length > 0 && (
-        <div style={{ marginBottom: '40px' }}>
-          <h3 style={{
-            fontSize: '12px', fontWeight: 600, color: 'var(--text-tertiary)',
-            textTransform: 'uppercase', letterSpacing: '0.07em',
-            marginBottom: '14px', display: 'flex', alignItems: 'center', gap: '7px'
-          }}>
-            <FolderKanban size={14} /> Collections
-          </h3>
+      {cards.length > 0 && (
+        <section>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '16px' }}>
+            <h3 style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)', margin: 0 }}>Collections</h3>
+            <div style={{ flex: 1, height: '1px', background: 'var(--border)' }} />
+          </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))', gap: '14px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: '12px' }}>
             {cards.map(([key, c]) => {
               const Icon = c.icon;
               return (
                 <button
                   key={key}
-                  onClick={() => onTagSelect('')}
-                  className="glass-panel glass-panel-hover"
+                  onClick={() => onTagSelect(null)}
                   style={{
-                    padding: '18px',
+                    padding: '16px',
                     display: 'flex',
                     alignItems: 'center',
-                    gap: '14px',
+                    gap: '12px',
                     cursor: 'pointer',
                     textAlign: 'left',
-                    fontFamily: 'inherit'
+                    fontFamily: 'inherit',
+                    background: 'var(--surface)',
+                    border: '1px solid var(--border)',
+                    borderRadius: 'var(--radius-md)',
+                    boxShadow: 'var(--shadow-card)',
+                    transition: 'background 0.15s ease, box-shadow 0.15s ease',
                   }}
+                  onMouseEnter={(e) => { e.currentTarget.style.background = 'var(--surface-secondary)'; }}
+                  onMouseLeave={(e) => { e.currentTarget.style.background = 'var(--surface)'; }}
                 >
                   <div
                     style={{
-                      width: '42px',
-                      height: '42px',
-                      borderRadius: '12px',
-                      background: `color-mix(in srgb, ${c.color} 14%, transparent)`,
+                      width: '36px',
+                      height: '36px',
+                      borderRadius: 'var(--radius-sm)',
+                      background: 'var(--surface-secondary)',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',
                       color: c.color,
-                      flexShrink: 0
+                      flexShrink: 0,
+                      border: '1px solid var(--border)',
                     }}
                   >
-                    <Icon size={20} />
+                    <Icon size={18} />
                   </div>
                   <div style={{ minWidth: 0 }}>
-                    <h4 style={{ fontSize: '13.5px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    <h4 style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)', margin: '0 0 2px 0', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                       {c.label}
                     </h4>
-                    <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
-                      {c.count.toLocaleString()} memories
+                    <span style={{ fontSize: '12px', color: 'var(--text-secondary)', fontFamily: 'var(--font-mono)' }}>
+                      {c.count.toLocaleString()}
                     </span>
                   </div>
                 </button>
               );
             })}
           </div>
-        </div>
+        </section>
       )}
 
-      {/* Tags */}
-      {!loading && tags.length > 0 && (
-        <div>
-          <h3 style={{
-            fontSize: '12px', fontWeight: 600, color: 'var(--text-tertiary)',
-            textTransform: 'uppercase', letterSpacing: '0.07em',
-            marginBottom: '14px', display: 'flex', alignItems: 'center', gap: '7px'
-          }}>
-            <TagIcon size={14} /> Topics
-          </h3>
+      {/* Tags / Topics */}
+      {tags.length > 0 && (
+        <section>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '16px' }}>
+            <h3 style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)', margin: 0 }}>Topics</h3>
+            <div style={{ flex: 1, height: '1px', background: 'var(--border)' }} />
+          </div>
 
-          <div className="glass-panel" style={{ padding: '20px', display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+          <div style={{
+            background: 'var(--surface)',
+            border: '1px solid var(--border)',
+            borderRadius: 'var(--radius-md)',
+            padding: '20px',
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: '8px',
+            boxShadow: 'var(--shadow-card)',
+          }}>
             {tags.map((t) => (
               <button
                 key={t.tag}
@@ -153,8 +162,8 @@ export const VaultView: React.FC<VaultViewProps> = ({ onTagSelect }) => {
                 style={{
                   padding: '6px 12px',
                   borderRadius: '9999px',
-                  border: '1px solid var(--border-subtle)',
-                  background: 'var(--bg-card-hover)',
+                  border: '1px solid var(--border)',
+                  background: 'var(--surface-secondary)',
                   color: 'var(--text-secondary)',
                   fontSize: '12px',
                   fontWeight: 500,
@@ -162,40 +171,44 @@ export const VaultView: React.FC<VaultViewProps> = ({ onTagSelect }) => {
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '6px',
+                  fontFamily: 'var(--font-mono)',
                   transition: 'all 0.15s ease'
                 }}
                 onMouseEnter={(e) => {
                   e.currentTarget.style.borderColor = 'var(--pink-border)';
                   e.currentTarget.style.color = 'var(--pink-strong)';
+                  e.currentTarget.style.background = 'var(--pink-soft)';
                 }}
                 onMouseLeave={(e) => {
-                  e.currentTarget.style.borderColor = 'var(--border-subtle)';
+                  e.currentTarget.style.borderColor = 'var(--border)';
                   e.currentTarget.style.color = 'var(--text-secondary)';
+                  e.currentTarget.style.background = 'var(--surface-secondary)';
                 }}
               >
-                #{t.tag}
+                <Hash size={11} />
+                {t.tag}
                 <span style={{
                   fontSize: '10px',
-                  background: 'var(--border-subtle)',
+                  background: 'var(--surface)',
                   padding: '1px 6px',
                   borderRadius: '9999px',
-                  color: 'var(--text-tertiary)'
+                  color: 'var(--text-tertiary)',
+                  border: '1px solid var(--border)',
                 }}>
                   {t.count}
                 </span>
               </button>
             ))}
           </div>
-        </div>
+        </section>
       )}
 
-      {!loading && cards.length === 0 && tags.length === 0 && (
-        <div className="glass-panel" style={{ padding: '48px', textAlign: 'center' }}>
-          <FolderKanban size={28} color="var(--text-tertiary)" />
-          <p style={{ marginTop: '12px', fontSize: '13px', color: 'var(--text-secondary)' }}>
-            Your vault is empty. Save something with the extension or press ⌘K.
-          </p>
-        </div>
+      {cards.length === 0 && tags.length === 0 && (
+        <EmptyState
+          icon={<FolderOpen size={24} />}
+          title="Your knowledge base is empty"
+          description="Save webpages using the Chrome extension or press ⌘K to capture your first memory."
+        />
       )}
     </div>
   );

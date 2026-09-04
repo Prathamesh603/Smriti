@@ -154,7 +154,7 @@ export const DemoSection = () => {
 
   const tabs = [
     { id: 'gmail' as Tab, label: 'Gmail', icon: <Mail size={14} /> },
-    { id: 'x' as Tab, label: 'X / Twitter', icon: <XIcon size={14} /> },
+    { id: 'x' as Tab, label: 'Twitter', icon: <XIcon size={14} /> },
     { id: 'claude' as Tab, label: 'Claude', icon: <Cpu size={14} /> },
     { id: 'chatgpt' as Tab, label: 'ChatGPT', icon: <MessageSquare size={14} /> },
   ];
@@ -269,7 +269,7 @@ export const DemoSection = () => {
                   aspectRatio: '1.6/1',
                   borderRadius: 16,
                   overflow: 'hidden',
-                  boxShadow: '0 8px 32px rgba(0,0,0,0.3)',
+                  boxShadow: '0 8px 32px rgba(8, 8, 8, 0.36)',
                 }}>
                   {/* ─── Gmail ─── */}
                   {tabItem.id === 'gmail' && (
@@ -349,24 +349,24 @@ export const DemoSection = () => {
                       flexDirection: 'column',
                     }}>
                       <div style={{ flex: 1, padding: 16, overflow: 'hidden', position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                        <div style={{ borderRadius: 20, padding: 20, background: 'rgba(255,255,255,0.15)', backdropFilter: 'blur(24px) saturate(160%)', border: '1px solid rgba(255,255,255,0.35)', boxShadow: '0 8px 32px rgba(0,0,0,0.08)' }}>
+                        <div style={{ borderRadius: 20, padding: 20, background: 'rgb(11, 10, 10)', backdropFilter: 'blur(24px) saturate(160%)', border: '1px solid rgba(11, 11, 11, 0.35)', boxShadow: '0 8px 32px rgba(0,0,0,0.08)' }}>
                           <div style={{ display: 'flex', gap: 10, alignItems: 'center', marginBottom: 12 }}>
-                            <div style={{ width: 36, height: 36, borderRadius: '50%', background: 'rgba(0,0,0,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#1a1a1a', fontWeight: 700, fontSize: 14, flexShrink: 0 }}>S</div>
+                            <div style={{ width: 36, height: 36, borderRadius: '50%', background: 'rgb(119, 119, 123)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fcfafa', fontWeight: 700, fontSize: 14, flexShrink: 0 }}>S</div>
                             <div>
-                              <div style={{ fontWeight: 700, fontSize: 14, color: '#1a1a1a' }}>SQLite Official <span style={{ fontWeight: 400, color: '#52525b', fontSize: 13 }}>@SQLiteOfficial · 2h</span></div>
+                              <div style={{ fontWeight: 700, fontSize: 14, color: '#f7f2f2' }}>SQLite Official <span style={{ fontWeight: 400, color: '#8a8a8d', fontSize: 13 }}>@SQLiteOfficial · 2h</span></div>
                             </div>
                           </div>
-                          <p style={{ fontSize: 14, color: '#1a1a1a', lineHeight: 1.55 }}>
-                            PSA: Debugging WAL lock contention? Check your FTS5 triggers. Use <code style={{ background: 'rgba(0,0,0,0.08)', padding: '1px 6px', borderRadius: 6, fontSize: 13, color: '#1a1a1a' }}>busy_timeout</code> and a single-writer queue to prevent deadlocks.
+                          <p style={{ fontSize: 14, color: '#fef8f8', lineHeight: 1.55 }}>
+                            PSA: Debugging WAL lock contention? Check your FTS5 triggers. Use <code style={{ background: 'rgba(0,0,0,0.08)', padding: '1px 6px', borderRadius: 6, fontSize: 13, color: '#fcfafa' }}>busy_timeout</code> and a single-writer queue to prevent deadlocks.
                           </p>
-                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 14, paddingTop: 12, borderTop: '1px solid rgba(0,0,0,0.1)', color: '#52525b' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 14, paddingTop: 12, borderTop: '1px solid rgba(0,0,0,0.1)', color: '#f3f3f9' }}>
                             <span style={{ fontSize: 12 }}>💬 24</span>
                             <span style={{ fontSize: 12 }}>🔁 112</span>
                             <span style={{ fontSize: 12 }}>❤️ 892</span>
                             <button disabled={xPhase !== 'idle'} style={{
                               display: 'flex', alignItems: 'center', gap: 5, background: 'none', border: 'none', cursor: 'pointer',
                               fontSize: 13, fontWeight: xPhase === 'done' ? 700 : 500,
-                              color: xPhase === 'done' ? '#1a1a1a' : '#52525b',
+                              color: xPhase === 'done' ? '#fdfafa' : '#52525b',
                               fontFamily: 'Inter, sans-serif', transition: 'all 0.2s'
                             }}>
                               <Bookmark size={14} fill={xPhase === 'done' ? '#e7e9ea' : 'none'} color={xPhase === 'done' ? '#e7e9ea' : '#71717a'} />

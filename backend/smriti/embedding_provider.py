@@ -99,6 +99,17 @@ AVAILABLE_PROVIDERS = [
         api_key_docs_url="",
         install_command="pip install torch sentence-transformers",
     ),
+    ProviderInfo(
+        id="none",
+        name="Disabled (Basic Search)",
+        description="Disable semantic search. Fast, zero configuration.",
+        dimension=0,
+        requires_api_key=False,
+        requires_download=False,
+        download_size_mb=0,
+        api_key_docs_url="",
+        install_command="",
+    ),
 ]
 
 
@@ -126,11 +137,8 @@ class EmbeddingProvider(ABC):
 
     def validate(self) -> bool:
         """Test the provider configuration. Override for API-key providers."""
-        try:
-            self.embed("validation test")
-            return True
-        except Exception:
-            return False
+        self.embed("validation test")
+        return True
 
     def _normalize(self, vec: List[float]) -> List[float]:
         """L2-normalize a vector."""
@@ -171,10 +179,20 @@ class GeminiProvider(EmbeddingProvider):
             },
             method="POST",
         )
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            body = json.loads(resp.read().decode())
-        values = body["embedding"]["values"]
-        return self._normalize(values)
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                body = json.loads(resp.read().decode())
+            values = body["embedding"]["values"]
+            return self._normalize(values)
+        except urllib.error.HTTPError as e:
+            try:
+                err_body = json.loads(e.read().decode())
+                msg = err_body.get("error", {}).get("message")
+                if msg:
+                    raise RuntimeError(f"Gemini API error: {msg}")
+            except (json.JSONDecodeError, AttributeError):
+                pass
+            raise RuntimeError(f"Gemini API error (HTTP {e.code}): {e.reason}")
 
     def embed_batch(self, texts: List[str]) -> List[List[float]]:
         results = []
@@ -307,8 +325,10 @@ class OllamaProvider(EmbeddingProvider):
             return False
 
     @staticmethod
-    def is_running(url: str = OllamaProvider.DEFAULT_URL) -> bool:
+    def is_running(url: Optional[str] = None) -> bool:
         """Check if Ollama server is reachable."""
+        if url is None:
+            url = OllamaProvider.DEFAULT_URL
         try:
             req = urllib.request.Request(f"{url}/api/tags", method="GET")
             with urllib.request.urlopen(req, timeout=5) as resp:
@@ -318,7 +338,7 @@ class OllamaProvider(EmbeddingProvider):
             return False
 
     @staticmethod
-    def pull_model(model: str = "nomic-embed-text", url: str = DEFAULT_URL) -> str:
+    def pull_model(model: str = "nomic-embed-text", url: Optional[str] = None) -> str:
         """Pull a model via Ollama's API. Returns status message."""
         payload = json.dumps({"model": model}).encode()
         req = urllib.request.Request(
@@ -407,23 +427,47 @@ def _load_provider_config() -> Dict[str, Any]:
 def _get_provider_name() -> str:
     config = _load_provider_config()
     embedding = config.get("embedding", {})
-    return embedding.get("provider", "gemini")
+    provider = embedding.get("provider", "none")
+    if provider == "gemini" and not _get_provider_api_key("gemini"):
+        return "none"
+    return provider
 
 
 def _get_provider_api_key(provider: str) -> Optional[str]:
-    """Read API key from .env file."""
+    """Read API key from process environment or .env file."""
+    if not provider or provider in ("none", "skip"):
+        return None
+    env_var = f"{provider.upper()}_EMBEDDING_API_KEY"
+    key = os.getenv(env_var)
+    if key:
+        return key
+
+    if provider == "gemini":
+        for alt in ("GEMINI_API_KEY", "GOOGLE_API_KEY"):
+            key = os.getenv(alt)
+            if key:
+                return key
+
     env_path = backend_dir() / ".env"
     if not env_path.exists():
         return None
     for line in env_path.read_text(encoding="utf-8").splitlines():
         line = line.strip()
         if line.startswith(f"{provider.upper()}_EMBEDDING_API_KEY="):
-            return line.split("=", 1)[1].strip('"\'')
+            val = line.split("=", 1)[1].strip('"\'')
+            if val:
+                return val
+        if provider == "gemini" and (line.startswith("GEMINI_API_KEY=") or line.startswith("GOOGLE_API_KEY=")):
+            val = line.split("=", 1)[1].strip('"\'')
+            if val:
+                return val
     return None
 
 
 def _get_provider_url(provider: str) -> Optional[str]:
     """Read provider URL from .env file."""
+    if not provider or provider in ("none", "skip"):
+        return None
     env_path = backend_dir() / ".env"
     if not env_path.exists():
         return None
@@ -434,25 +478,37 @@ def _get_provider_url(provider: str) -> Optional[str]:
     return None
 
 
-def create_provider(provider_name: Optional[str] = None) -> EmbeddingProvider:
+def create_provider(provider_name: Optional[str] = None, api_key: Optional[str] = None, api_url: Optional[str] = None) -> EmbeddingProvider:
     """Create an embedding provider instance from config.
 
     Args:
         provider_name: Override the provider from config. If None, reads config.json.
+        api_key: Override the API key from .env.
+        api_url: Override the API URL from .env.
     """
     if provider_name is None:
         provider_name = _get_provider_name()
 
-    api_key = _get_provider_api_key(provider_name)
-    api_url = _get_provider_url(provider_name)
+    if api_key is None:
+        api_key = _get_provider_api_key(provider_name)
+    if api_url is None:
+        api_url = _get_provider_url(provider_name)
 
-    if provider_name == "gemini":
+    if provider_name in ("none", "skip"):
+        class NoneProvider(EmbeddingProvider):
+            @property
+            def dimension(self) -> int: return 0
+            def embed(self, text: str) -> List[float]: return []
+            def embed_batch(self, texts: List[str]) -> List[List[float]]: return [[] for _ in texts]
+            def validate(self) -> bool: return True
+        return NoneProvider()
+    elif provider_name == "gemini":
         if not api_key:
-            raise RuntimeError("Gemini provider requires GEMINI_API_KEY in .env")
+            raise RuntimeError("Gemini provider requires GEMINI_EMBEDDING_API_KEY or GEMINI_API_KEY")
         return GeminiProvider(api_key)
     elif provider_name == "cohere":
         if not api_key:
-            raise RuntimeError("Cohere provider requires COHERE_API_KEY in .env")
+            raise RuntimeError("Cohere provider requires COHERE_EMBEDDING_API_KEY in .env")
         return CohereProvider(api_key)
     elif provider_name == "ollama":
         url = api_url or OllamaProvider.DEFAULT_URL

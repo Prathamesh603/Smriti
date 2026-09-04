@@ -38,23 +38,35 @@ class RAGStore:
         if hasattr(self, "collection"):
             return
 
-        import chromadb
-        from chromadb.config import Settings
-
         self.dimension = 384
         self.collection_name = "smriti_chunks"
+        self.client = None
+        self.collection = None
         
         # Ensure ChromaDB data directory exists
         os.makedirs(CHROMA_PATH, exist_ok=True)
         
-        self.client = chromadb.PersistentClient(path=CHROMA_PATH)
-        # Use embedding_function=None so ChromaDB stores raw embeddings we provide
-        self.collection = self.client.get_or_create_collection(
-            name=self.collection_name,
-            metadata={
-                "hnsw:space": "cosine",
-            }
-        )
+        try:
+            import chromadb
+            try:
+                self.client = chromadb.PersistentClient(path=CHROMA_PATH)
+                self.collection = self.client.get_or_create_collection(
+                    name=self.collection_name,
+                    metadata={
+                        "hnsw:space": "cosine",
+                    }
+                )
+            except Exception:
+                self.client = chromadb.Client()
+                self.collection = self.client.get_or_create_collection(
+                    name=self.collection_name,
+                    metadata={
+                        "hnsw:space": "cosine",
+                    }
+                )
+        except Exception:
+            self.client = None
+            self.collection = None
     
     def _embed(self, texts: List[str]) -> List[List[float]]:
         """Embed a list of texts using the configured embedding provider."""
@@ -73,7 +85,7 @@ class RAGStore:
         Returns:
             Number of chunks added
         """
-        if not chunks:
+        if not chunks or not self.collection:
             return 0
         
         ids = []
@@ -94,6 +106,9 @@ class RAGStore:
         
         # Compute embeddings locally — no network calls
         embeddings = self._embed(texts)
+        if not embeddings or not embeddings[0] or len(embeddings[0]) == 0:
+            # Embedding provider is disabled or returned empty vectors
+            return 0
         
         self.collection.add(
             ids=ids,
@@ -123,7 +138,7 @@ class RAGStore:
             List of (chunk_id, distance, metadata) tuples where metadata
             includes a 'chunk_text' key with the actual stored chunk text.
         """
-        if self.collection.count() == 0:
+        if not self.collection or self.collection.count() == 0:
             return []
         
         # Build where filter
@@ -134,7 +149,10 @@ class RAGStore:
             where["source"] = source
         
         # Embed query locally
-        query_embedding = self._embed([query])[0]
+        query_embeddings = self._embed([query])
+        if not query_embeddings or not query_embeddings[0] or len(query_embeddings[0]) == 0:
+            return []
+        query_embedding = query_embeddings[0]
         
         # ChromaDB returns distance (cosine), lower = more similar
         results = self.collection.query(
@@ -163,6 +181,8 @@ class RAGStore:
         Returns:
             Number of chunks removed
         """
+        if not self.collection:
+            return 0
         results = self.collection.get(
             where={"memory_id": memory_id},
             include=["metadatas"]
@@ -175,4 +195,6 @@ class RAGStore:
         return len(results["ids"])
     
     def get_total(self) -> int:
+        if not self.collection:
+            return 0
         return self.collection.count()

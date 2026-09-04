@@ -53,10 +53,9 @@ class Database:
                 )
             """)
 
-            # Always rebuild FTS5 to ensure triggers exist and data is indexed
-            conn.execute("DROP TABLE IF EXISTS memories_fts")
+            # Create FTS5 if it doesn't exist, then rebuild to sync data
             conn.execute("""
-                CREATE VIRTUAL TABLE memories_fts USING fts5(
+                CREATE VIRTUAL TABLE IF NOT EXISTS memories_fts USING fts5(
                     title,
                     summary,
                     raw_data,
@@ -65,13 +64,8 @@ class Database:
                 )
             """)
 
-            # Rebuild FTS5 with all existing data
-            rows = conn.execute("SELECT rowid, title, summary, raw_data FROM memories").fetchall()
-            for row in rows:
-                conn.execute(
-                    "INSERT INTO memories_fts(rowid, title, summary, raw_data) VALUES (?, ?, ?, ?)",
-                    (row["rowid"], row["title"] or "", row["summary"] or "", row["raw_data"] or "{}")
-                )
+            # Rebuild FTS5 index from the content table
+            conn.execute("INSERT INTO memories_fts(memories_fts) VALUES('rebuild')")
 
             # Drop existing triggers to avoid conflicts
             conn.execute("DROP TRIGGER IF EXISTS fts_insert")

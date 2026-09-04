@@ -16,7 +16,7 @@
   },
   "embedding": {
     "provider": "gemini",
-    "model": "text-embedding-004",
+    "model": "google-gemini",
     "dimension": 768,
     "semantic_search_enabled": true
   },
@@ -26,11 +26,23 @@
     "default_top_k": 20
   },
   "sources": {
-    "chatgpt": { "enabled": true },
-    "claude": { "enabled": true },
-    "gemini": { "enabled": true },
-    "x": { "enabled": false },
-    "email": { "enabled": false },
-    "vscode": { "enabled": false }
+    "chatgpt": {
+      "enabled": true
+    },
+    "claude": {
+      "enabled": true
+    },
+    "gemini": {
+      "enabled": true
+    },
+    "x": {
+      "enabled": false
+    },
+    "email": {
+      "enabled": false
+    },
+    "vscode": {
+      "enabled": false
+    }
   }
 }

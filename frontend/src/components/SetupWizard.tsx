@@ -143,6 +143,13 @@ export const SetupWizard: React.FC<{ onDone: () => void }> = ({ onDone }) => {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || 'Could not validate the key');
+      try {
+        await fetch(`${API_BASE}/api/setup/complete`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ step: 'api_key' }),
+        });
+      } catch {}
       setKeyState('idle');
       setStep(2);
     } catch (err: any) {
@@ -161,6 +168,13 @@ export const SetupWizard: React.FC<{ onDone: () => void }> = ({ onDone }) => {
       });
       const data = await res.json();
       setAgentResults(data.results || []);
+      try {
+        await fetch(`${API_BASE}/api/setup/complete`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ step: 'agents' }),
+        });
+      } catch {}
     } catch {
       setAgentResults([]);
     } finally {
@@ -440,7 +454,7 @@ export const SetupWizard: React.FC<{ onDone: () => void }> = ({ onDone }) => {
               </button>
             )}
 
-            <button onClick={onDone} style={primaryBtn(false)}>
+            <button onClick={async () => { try { await fetch(`${API_BASE}/api/setup/complete`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ step: 'extension' }) }); } catch {} onDone(); setTimeout(() => window.location.reload(), 0); }} style={primaryBtn(false)}>
               <Flower size={15} />
               Enter Smriti
             </button>

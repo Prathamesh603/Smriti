@@ -96,34 +96,38 @@ fn save_startup_choice(app: &AppHandle, enabled: bool) -> Result<(), String> {
 fn set_windows_startup(enabled: bool) -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let exe_value = format!("\"{}\"", exe.display());
-    let status = if enabled {
-        Command::new("reg")
-            .args([
-                "add",
-                "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
-                "/v",
-                "Smriti",
-                "/t",
-                "REG_SZ",
-                "/d",
-                &exe_value,
-                "/f",
-            ])
-            .status()
+    let mut cmd = Command::new("reg");
+    if enabled {
+        cmd.args([
+            "add",
+            "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
+            "/v",
+            "Smriti",
+            "/t",
+            "REG_SZ",
+            "/d",
+            &exe_value,
+            "/f",
+        ]);
     } else {
-        Command::new("reg")
-            .args([
-                "delete",
-                "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
-                "/v",
-                "Smriti",
-                "/f",
-            ])
-            .status()
+        cmd.args([
+            "delete",
+            "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run",
+            "/v",
+            "Smriti",
+            "/f",
+            ]);
     }
-    .map_err(|e| e.to_string())?;
+    let status = cmd
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .map_err(|e| e.to_string())?;
 
     if !status.success() {
+        if !enabled {
+            return Ok(());
+        }
         return Err(format!("windows startup registration failed with exit code {:?}", status.code()));
     }
 
@@ -327,10 +331,43 @@ fn open_in_explorer(path: String) -> Result<(), String> {
     Ok(())
 }
 
+#[tauri::command]
+fn minimize_window(window: tauri::Window) {
+    let _ = window.minimize();
+}
+
+#[tauri::command]
+fn maximize_window(window: tauri::Window) {
+    if let Ok(is_max) = window.is_maximized() {
+        if is_max {
+            let _ = window.unmaximize();
+        } else {
+            let _ = window.maximize();
+        }
+    }
+}
+
+#[tauri::command]
+fn close_window(window: tauri::Window) {
+    let _ = window.close();
+}
+
+#[tauri::command]
+fn start_drag(window: tauri::Window) {
+    let _ = window.start_dragging();
+}
+
 fn main() {
     tauri::Builder::default()
         .manage(BackendChild(Mutex::new(None)))
-        .invoke_handler(tauri::generate_handler![extension_path, open_in_explorer])
+        .invoke_handler(tauri::generate_handler![
+            extension_path,
+            open_in_explorer,
+            minimize_window,
+            maximize_window,
+            close_window,
+            start_drag
+        ])
         .setup(|app| {
             let _ = ensure_startup_permission(app.handle());
 
@@ -351,6 +388,7 @@ fn main() {
                 .inner_size(1240.0, 820.0)
                 .min_inner_size(940.0, 620.0)
                 .center()
+                .decorations(false)
                 .initialization_script(&init_script)
                 .build()?;
 

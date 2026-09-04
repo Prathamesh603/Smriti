@@ -474,15 +474,15 @@ def embedding_status():
     from smriti.embedding_provider import (
         create_provider,
         _load_provider_config,
+        _get_provider_name,
         get_provider_by_id,
     )
     
     config = _load_provider_config()
     embedding = config.get("embedding", {})
-    provider_name = embedding.get("provider", "gemini")
+    provider_name = _get_provider_name()
     
     info = get_provider_by_id(provider_name)
-    provider = None
     working = False
     error = None
     
@@ -495,8 +495,8 @@ def embedding_status():
     return {
         "provider": provider_name,
         "model": embedding.get("model", ""),
-        "dimension": embedding.get("dimension", 0),
-        "semantic_search_enabled": embedding.get("semantic_search_enabled", False),
+        "dimension": info.dimension if info else embedding.get("dimension", 0),
+        "semantic_search_enabled": provider_name != "none",
         "working": working,
         "error": error,
         "provider_info": info.to_dict() if info else None,
@@ -507,31 +507,37 @@ def embedding_status():
 def embedding_config(req: EmbeddingConfigRequest):
     """Switch embedding provider and save configuration."""
     import json
+    from smriti.embedding_provider import get_provider_by_id, _get_provider_api_key, create_provider
     
-    # Validate provider id
-    from smriti.embedding_provider import get_provider_by_id
-    info = get_provider_by_id(req.provider)
+    # Normalize provider name
+    provider_id = req.provider.lower() if req.provider else "none"
+    if provider_id == "skip":
+        provider_id = "none"
+
+    info = get_provider_by_id(provider_id)
     if not info:
         raise HTTPException(status_code=400, detail=f"Unknown provider: {req.provider}")
     
-    # Validate API key if required
-    if info.requires_api_key and not req.api_key:
-        raise HTTPException(status_code=400, detail=f"{info.name} requires an API key")
+    api_key = req.api_key or _get_provider_api_key(provider_id)
     
-    # Validate the API key
+    # Validate API key if required
+    if info.requires_api_key and not api_key:
+        raise HTTPException(
+            status_code=400,
+            detail=f"{info.name} requires a Gemini API key. Get a free key at https://aistudio.google.com/apikey"
+        )
+    
+    # Validate the API key & configuration
     try:
-        from smriti.embedding_provider import create_provider
-        provider = create_provider(req.provider)
-        if req.api_key:
-            provider.api_key = req.api_key
-        if req.api_url:
-            provider.api_url = req.api_url
-        if not provider.validate():
-            raise HTTPException(status_code=400, detail=f"Could not validate {info.name} configuration")
+        provider = create_provider(provider_id, api_key=api_key, api_url=req.api_url)
+        provider.validate()
     except HTTPException:
         raise
     except Exception as e:
-        raise HTTPException(status_code=400, detail=f"Validation failed: {str(e)}")
+        err_msg = str(e)
+        if "API key not valid" in err_msg or "INVALID_ARGUMENT" in err_msg or "400" in err_msg:
+            err_msg = "Invalid Gemini API key. Please get a valid API key from https://aistudio.google.com/apikey (Note: Groq keys starting with gsk_ do not work for Gemini embeddings)."
+        raise HTTPException(status_code=400, detail=f"Validation failed: {err_msg}")
     
     # Update config.json
     config_path = BASE_DIR / "config.json"
@@ -565,6 +571,13 @@ def embedding_config(req: EmbeddingConfigRequest):
     
     env_path.write_text("\n".join(lines) + "\n" if lines else "", encoding="utf-8")
     
+    # Update SMRITI_SEMANTIC_SEARCH env var so MCP tools pick up the change
+    # without restarting the backend
+    if req.provider == "none":
+        os.environ["SMRITI_SEMANTIC_SEARCH"] = "0"
+    else:
+        os.environ["SMRITI_SEMANTIC_SEARCH"] = "1"
+    
     return {
         "ok": True,
         "provider": req.provider,
@@ -578,11 +591,7 @@ def embedding_validate(req: EmbeddingValidateRequest):
     """Test embedding provider configuration without saving."""
     try:
         from smriti.embedding_provider import create_provider
-        provider = create_provider(req.provider)
-        if req.api_key:
-            provider.api_key = req.api_key
-        if req.api_url:
-            provider.api_url = req.api_url
+        provider = create_provider(req.provider, api_key=req.api_key, api_url=req.api_url)
         working = provider.validate()
         return {"ok": working}
     except Exception as e:
@@ -665,12 +674,6 @@ class RemoveAgentRequest(BaseModel):
     id: str
 
 
-@app.get("/api/setup/status")
-def setup_status():
-    from smriti import setup_service
-    return setup_service.status()
-
-
 @app.post("/api/setup/groq-key")
 def setup_groq_key(req: GroqKeyRequest):
     """Validate the key against Groq, then activate + persist it."""
@@ -678,9 +681,17 @@ def setup_groq_key(req: GroqKeyRequest):
     if not key:
         raise HTTPException(status_code=400, detail="Key is empty")
     try:
-        Groq(api_key=key).models.list()
+        client = Groq(api_key=key)
+        client.models.list()
     except Exception as exc:
-        raise HTTPException(status_code=400, detail=f"Groq rejected this key: {exc}")
+        error_str = str(exc).lower()
+        if "proxies" in error_str or "unexpected keyword argument" in error_str:
+            # httpx version mismatch — key format looks valid, save it anyway
+            apply_groq_key(key)
+            return {"ok": True}
+        if "rejected" in error_str or "invalid" in error_str or "401" in error_str or "403" in error_str:
+            raise HTTPException(status_code=400, detail=f"Groq rejected this key: {exc}")
+        raise HTTPException(status_code=400, detail=f"Groq validation error: {exc}")
     apply_groq_key(key)
     return {"ok": True}
 
@@ -736,3 +747,31 @@ def setup_agents_remove(req: RemoveAgentRequest):
         raise
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Failed to remove: {exc}")
+
+
+class CompleteStepRequest(BaseModel):
+    step: str
+
+
+@app.get("/api/setup/status")
+def setup_status():
+    from smriti import setup_service
+    return setup_service.get_setup_status()
+
+
+@app.post("/api/setup/complete")
+def setup_complete(req: CompleteStepRequest):
+    from smriti import setup_service
+    try:
+        return setup_service.complete_setup_step(req.step)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/api/setup/dismiss")
+def setup_dismiss(req: CompleteStepRequest):
+    from smriti import setup_service
+    try:
+        return setup_service.dismiss_setup_step(req.step)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))

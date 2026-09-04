@@ -140,15 +140,114 @@ def configure_agents(ids: List[str]) -> List[Dict[str, Any]]:
     return results
 
 
-def status() -> Dict[str, Any]:
+# ── Setup completion tracking ──────────────────────────────────────────────
+
+_SETUP_STATE_FILE = Path.home() / ".smriti_setup_state.json"
+
+_STEP_DEFINITIONS = [
+    {"id": "api_key", "label": "API Key", "description": "Connect your free LLM key for summaries and entity extraction"},
+    {"id": "agents", "label": "AI Agents", "description": "Give your AI agents access to your memory graph via MCP"},
+    {"id": "extension", "label": "Browser Extension", "description": "Install the browser extension to capture pages, bookmarks and posts"},
+    {"id": "embedding", "label": "Embedding Provider", "description": "Set up semantic search for smarter memory retrieval"},
+]
+
+
+def _load_setup_state() -> Dict[str, Any]:
+    if _SETUP_STATE_FILE.exists():
+        try:
+            return json.loads(_SETUP_STATE_FILE.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+    return {}
+
+
+def _save_setup_state(state: Dict[str, Any]) -> None:
+    _SETUP_STATE_FILE.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+
+
+def complete_setup_step(step_id: str) -> Dict[str, Any]:
+    """Mark a setup step as completed."""
+    valid_ids = {s["id"] for s in _STEP_DEFINITIONS}
+    if step_id not in valid_ids:
+        raise ValueError(f"Unknown step: {step_id}")
+    state = _load_setup_state()
+    state[step_id] = {
+        "completed": True,
+        "completed_at": datetime.now().isoformat(),
+    }
+    _save_setup_state(state)
+    return {"ok": True, "step": step_id}
+
+
+def dismiss_setup_step(step_id: str) -> Dict[str, Any]:
+    """Mark a setup step as dismissed (remind later)."""
+    valid_ids = {s["id"] for s in _STEP_DEFINITIONS}
+    if step_id not in valid_ids:
+        raise ValueError(f"Unknown step: {step_id}")
+    state = _load_setup_state()
+    state[step_id] = {
+        "completed": False,
+        "dismissed": True,
+        "dismissed_at": datetime.now().isoformat(),
+    }
+    _save_setup_state(state)
+    return {"ok": True, "step": step_id}
+
+
+def get_setup_status() -> Dict[str, Any]:
+    """Return setup completion status for all steps, including pending reminders."""
+    state = _load_setup_state()
+    has_api_key = bool(os.getenv("GROQ_API_KEY"))
+    has_embedding = False
+    try:
+        from smriti.embedding_provider import _load_provider_config
+        emb_config = _load_provider_config()
+        has_embedding = bool(emb_config.get("embedding", {}).get("provider") and emb_config["embedding"]["provider"] not in ("none", "skip", "gemini"))
+    except Exception:
+        pass
+
+    configured_agents = sum(1 for a in AGENTS if a["path"].exists())
+    configured_agent_count = sum(
+        1 for a in AGENTS
+        if a["path"].exists() and "smriti" in (_load_config(a["path"]).get(a["key"]) or {})
+    )
+
+    steps = []
+    for step_def in _STEP_DEFINITIONS:
+        sid = step_def["id"]
+        step_state = state.get(sid, {})
+        completed = step_state.get("completed", False)
+
+        # Auto-determine actual status if not explicitly set by user
+        if not completed:
+            if sid == "api_key" and has_api_key:
+                completed = True
+            elif sid == "embedding" and has_embedding:
+                completed = True
+            elif sid == "agents" and configured_agent_count > 0:
+                completed = True
+
+        steps.append({
+            "id": sid,
+            **step_def,
+            "completed": completed,
+            "dismissed": step_state.get("dismissed", False),
+            "dismissed_at": step_state.get("dismissed_at"),
+            "completed_at": step_state.get("completed_at"),
+        })
+
+    completed_count = sum(1 for s in steps if s["completed"])
+    total = len(steps)
+
     return {
-        # Identity marker: the desktop shell probes this endpoint to confirm
-        # that whatever answers on our port is actually Smriti before reusing
-        # it — never adopt a foreign server that happens to squat the port.
         "app": "smriti",
-        "has_api_key": bool(os.getenv("GROQ_API_KEY")),
-        "mode": "desktop" if is_frozen() else "dev",
-        "backend_dir": str(backend_dir().resolve()),
-        "agents_detected": sum(1 for a in AGENTS
-                               if a["path"].exists() or a["path"].parent.exists()),
+        "steps": steps,
+        "completed_count": completed_count,
+        "total": total,
+        "is_complete": completed_count == total,
+        "progress": completed_count / total if total > 0 else 0,
+        "has_api_key": has_api_key,
+        "has_embedding": has_embedding,
+        "configured_agents": configured_agent_count,
+        "agents_detected": configured_agents,
     }

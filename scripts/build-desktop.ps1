@@ -57,7 +57,10 @@ if (-not $SkipInstaller) {
     if ($installer) {
         Write-Host "== [4/4] Code signing ==" -ForegroundColor Cyan
         if ($env:SMRITI_SIGN_CERT -and $env:SMRITI_SIGN_PASS) {
-            $timestampUrl = $env:SMRITI_SIGN_URL ?? "http://timestamp.sectigo.com"
+            $timestampUrl = "http://timestamp.sectigo.com"
+            if ($env:SMRITI_SIGN_URL) {
+                $timestampUrl = $env:SMRITI_SIGN_URL
+            }
             $certPath = $env:SMRITI_SIGN_CERT
             $certPass = $env:SMRITI_SIGN_PASS
 
@@ -72,7 +75,7 @@ if (-not $SkipInstaller) {
                 & signtool sign /fd "SHA256" /tr $timestampUrl /td "SHA256" /f $certPath /p $certPass "$($exe.FullName)"
             }
 
-            Write-Host "  Done — all binaries signed." -ForegroundColor Green
+            Write-Host "  Done - all binaries signed." -ForegroundColor Green
         }
         else {
             Write-Host "  Skipping code signing (set SMRITI_SIGN_CERT + SMRITI_SIGN_PASS env vars)." -ForegroundColor Yellow

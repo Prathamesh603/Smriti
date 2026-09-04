@@ -1,5 +1,4 @@
-// Smriti Smart Capture — X (Twitter) auto-save + Gmail one-tap memory
-// Loaded only on x.com / twitter.com / mail.google.com
+// Smriti Smart Capture — Gmail Email Floating Button & X/Twitter Auto-Save
 (function () {
   'use strict';
   if (window.__smritiCaptureInstalled) return;
@@ -7,52 +6,7 @@
 
   const API = 'http://127.0.0.1:18473/api/store';
   const LOGO_URL = chrome.runtime.getURL('logo.png');
-
-  // ── Brand toast ────────────────────────────────────────────────
-  let toastHost = null;
-  function toast(message, ok = true) {
-    if (!toastHost || !toastHost.isConnected) {
-      toastHost = document.createElement('div');
-      toastHost.id = 'smriti-toast-host';
-      toastHost.style.cssText =
-        'position:fixed;bottom:24px;right:24px;z-index:2147483647;display:flex;flex-direction:column;gap:8px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;';
-      document.body.appendChild(toastHost);
-    }
-    const el = document.createElement('div');
-    el.className = 'smriti-toast';
-    el.style.cssText =
-      'display:flex;align-items:center;gap:10px;padding:12px 16px;border-radius:16px;' +
-      'background:linear-gradient(180deg,rgba(255,255,255,0.82),rgba(255,255,255,0.52));' +
-      'backdrop-filter:blur(32px) saturate(180%);-webkit-backdrop-filter:blur(32px) saturate(180%);' +
-      'border:1px solid rgba(255,255,255,0.7);' +
-      'box-shadow:inset 0 1px 0 rgba(255,255,255,0.86),0 14px 42px rgba(8,40,80,0.16);' +
-      'color:' + (ok ? '#0a0a0a' : '#d0392f') + ';font-size:13px;font-weight:500;max-width:320px;' +
-      'transform:translateY(8px);opacity:0;transition:all 0.25s cubic-bezier(0.16,1,0.3,1);';
-    el.innerHTML =
-      '<img src="' + LOGO_URL + '" alt="" style="width:22px;height:22px;border-radius:7px;flex-shrink:0;display:block;" />' +
-      '<span>' + message + '</span>';
-    toastHost.appendChild(el);
-    requestAnimationFrame(() => { el.style.transform = 'translateY(0)'; el.style.opacity = '1'; });
-    setTimeout(() => {
-      el.style.transform = 'translateY(8px)';
-      el.style.opacity = '0';
-      setTimeout(() => el.remove(), 300);
-    }, 2600);
-  }
-
-  async function save(payload, label) {
-    try {
-      const res = await fetch(API, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      toast(label + ' saved to Smriti');
-    } catch (err) {
-      toast('Could not reach Smriti — is the backend running?', false);
-    }
-  }
+  const BUTTON_BG_URL = chrome.runtime.getURL('light-button-bg.png');
 
   const clean = (t) => (t || '').replace(/\t/g, ' ').replace(/\n{3,}/g, '\n\n').replace(/ {2,}/g, ' ').trim();
 
@@ -76,8 +30,18 @@
       url: tw.href ? 'https://x.com' + tw.href : location.href,
       title: (tw.author ? '@' + tw.author + ' — ' : '') + (kind === 'bookmark' ? 'Bookmarked post' : 'Posted'),
       content: tw.text,
-      extra: { platform: 'x', kind: kind, author: tw.author, posted_at: tw.time },
+      extra: { platform: 'twitter', kind: kind, author: tw.author, posted_at: tw.time },
     };
+  }
+
+  async function silentSave(payload) {
+    try {
+      await fetch(API, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+    } catch {}
   }
 
   if (isX()) {
@@ -85,37 +49,35 @@
       const target = e.target instanceof Element ? e.target : null;
       if (!target) return;
 
-      // Bookmark pressed
       const bookmarkBtn = target.closest('[data-testid="bookmark"]');
       if (bookmarkBtn) {
         const article = bookmarkBtn.closest('article');
         if (article) {
           const tw = extractTweet(article);
-          if (tw.text) setTimeout(() => save(tweetPayload(tw, 'bookmark'), 'Bookmark'), 400);
+          if (tw.text) setTimeout(() => silentSave(tweetPayload(tw, 'bookmark')), 400);
         }
         return;
       }
 
-      // Post published
       const sendBtn = target.closest('[data-testid="tweetButton"], [data-testid="tweetButtonInline"]');
       if (sendBtn && !sendBtn.getAttribute('aria-disabled')) {
         const draft = document.querySelector('[data-testid="tweetTextarea_0"]');
         const text = clean(draft ? draft.innerText : '');
         if (text) {
           setTimeout(() => {
-            save({
+            silentSave({
               url: location.href,
               title: 'Your post',
               content: text,
-              extra: { platform: 'x', kind: 'post', posted_at: new Date().toISOString() },
-            }, 'Post');
+              extra: { platform: 'twitter', kind: 'post', posted_at: new Date().toISOString() },
+            });
           }, 800);
         }
       }
     }, true);
   }
 
-  // ── Gmail ──────────────────────────────────────────────────────
+  // ── Gmail Integration ─────────────────────────────────────────
   function isGmail() { return location.hostname === 'mail.google.com'; }
 
   function currentEmail() {
@@ -140,33 +102,130 @@
     const fab = document.createElement('button');
     fab.id = 'smriti-gmail-fab';
     fab.setAttribute('aria-label', 'Save to Smriti');
+    
+    // Scenic artwork background (light-button-bg.png) on the right, white fade on
+    // the left so the "Save to Smriti" label stays readable.
     fab.style.cssText =
-      'position:fixed;bottom:28px;right:28px;z-index:2147483646;display:flex;align-items:center;gap:8px;' +
-      'padding:10px 18px 10px 12px;border-radius:9999px;cursor:pointer;' +
-      'background:linear-gradient(180deg,rgba(255,255,255,0.72),rgba(255,255,255,0.38));' +
-      'backdrop-filter:blur(32px) saturate(180%);-webkit-backdrop-filter:blur(32px) saturate(180%);' +
-      'border:1px solid rgba(255,255,255,0.7);' +
-      'box-shadow:inset 0 1px 0 rgba(255,255,255,0.86),0 14px 42px rgba(8,40,80,0.16);' +
-      'color:#0a0a0a;font-size:13px;font-weight:600;letter-spacing:-0.01em;' +
-      'font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;' +
-      'transition:all 0.2s cubic-bezier(0.16,1,0.3,1);opacity:0;pointer-events:none;';
+      'position:fixed;bottom:32px;right:32px;z-index:2147483646;display:flex;align-items:center;gap:12px;' +
+      'padding:12px 24px 12px 14px;border-radius:9999px;cursor:pointer;' +
+      'border:1px solid rgba(15, 23, 42, 0.14);' +
+      'box-shadow:0 12px 36px rgba(0, 0, 0, 0.16), 0 3px 10px rgba(0, 0, 0, 0.08);' +
+      'color:#0f172a;font-size:14.5px;font-weight:700;letter-spacing:-0.015em;' +
+      'font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;' +
+      'transition:all 0.28s cubic-bezier(0.16, 1, 0.3, 1);opacity:0;pointer-events:none;overflow:hidden;user-select:none;';
+    // Longhand background props (more reliable than shorthand inside Gmail's DOM).
+    fab.style.backgroundColor = '#ffffff';
+    fab.style.backgroundImage = 'url("' + BUTTON_BG_URL + '")';
+    fab.style.backgroundPosition = 'right center';
+    fab.style.backgroundSize = 'cover';
+    fab.style.backgroundRepeat = 'no-repeat';
+
+    // Button internal layout: Left Logo (28px) + Text Label + Gradient overlay preserving right artwork visibility
     fab.innerHTML =
-      '<img src="' + LOGO_URL + '" alt="" style="width:24px;height:24px;border-radius:8px;display:block;" />' +
-      'Remember this';
+      '<img id="smriti-fab-bg" src="' + BUTTON_BG_URL + '" alt="" aria-hidden="true" style="position:absolute;top:0;right:0;height:100%;width:78%;object-fit:cover;object-position:right center;pointer-events:none;z-index:0;" />' +
+      '<div id="smriti-fab-scenery" style="position:absolute;inset:0;background:linear-gradient(90deg, #ffffff 0%, rgba(255,255,255,0.95) 30%, rgba(255,255,255,0.45) 58%, rgba(255,255,255,0.0) 100%);pointer-events:none;z-index:0;"></div>' +
+      '<img src="' + LOGO_URL + '" alt="Smriti" style="width:28px;height:28px;border-radius:7px;display:block;flex-shrink:0;position:relative;z-index:1;box-shadow:0 2px 6px rgba(0,0,0,0.15);" />' +
+      '<span id="smriti-fab-text" style="position:relative;z-index:1;white-space:nowrap;">Save to Smriti</span>';
 
-    fab.addEventListener('mouseenter', () => { fab.style.transform = 'translateY(-2px) scale(1.02)'; });
-    fab.addEventListener('mouseleave', () => { fab.style.transform = 'none'; });
-
-    fab.addEventListener('click', () => {
-      const mail = currentEmail();
-      if (!mail) { toast('Open an email first', false); return; }
-      save({
-        url: location.href,
-        title: mail.subject,
-        content: 'From: ' + mail.from + '\n\n' + mail.content,
-        extra: { platform: 'gmail', from: mail.from },
-      }, 'Email');
+    // Hover effect
+    fab.addEventListener('mouseenter', () => {
+      if (!fab.dataset.saving) {
+        fab.style.transform = 'translateY(-2px) scale(1.025)';
+        fab.style.boxShadow = '0 16px 42px rgba(0,0,0,0.22), 0 4px 14px rgba(0,0,0,0.1)';
+      }
     });
+    fab.addEventListener('mouseleave', () => {
+      if (!fab.dataset.saving) {
+        fab.style.transform = 'none';
+        fab.style.boxShadow = '0 12px 36px rgba(0, 0, 0, 0.16), 0 3px 10px rgba(0, 0, 0, 0.08)';
+      }
+    });
+
+    let statusTimeout = null;
+
+    fab.addEventListener('click', async () => {
+      if (fab.dataset.saving === 'true') return;
+      const mail = currentEmail();
+      if (!mail) {
+        showInButtonStatus(fab, '✕ Open an email first', 'error');
+        return;
+      }
+
+      fab.dataset.saving = 'true';
+      showInButtonStatus(fab, 'Saving email...', 'loading');
+
+      try {
+        const res = await fetch(API, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            url: location.href,
+            title: mail.subject,
+            content: 'From: ' + mail.from + '\n\n' + mail.content,
+            extra: { platform: 'gmail', from: mail.from },
+          }),
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        showInButtonStatus(fab, '✓ Email saved to Smriti', 'success');
+      } catch (err) {
+        showInButtonStatus(fab, '✕ Could not reach Smriti', 'error');
+      }
+    });
+
+    // In-button status notification & dynamic size morphing
+    function showInButtonStatus(btn, text, state) {
+      const textEl = btn.querySelector('#smriti-fab-text');
+      const sceneryEl = btn.querySelector('#smriti-fab-scenery');
+      const bgImgEl = btn.querySelector('#smriti-fab-bg');
+      if (statusTimeout) clearTimeout(statusTimeout);
+
+      if (state === 'loading') {
+        if (textEl) textEl.innerText = text;
+        btn.style.backgroundImage = 'none';
+        btn.style.backgroundColor = '#ffffff';
+        if (sceneryEl) sceneryEl.style.opacity = '0';
+        if (bgImgEl) bgImgEl.style.opacity = '0';
+        btn.style.borderColor = 'rgba(0, 0, 0, 0.18)';
+        btn.style.color = '#0f172a';
+      } else if (state === 'success') {
+        if (textEl) textEl.innerText = text;
+        btn.style.backgroundImage = 'none';
+        btn.style.backgroundColor = '#f0fdf4';
+        if (sceneryEl) sceneryEl.style.opacity = '0';
+        if (bgImgEl) bgImgEl.style.opacity = '0';
+        btn.style.borderColor = '#86efac';
+        btn.style.color = '#15803d';
+
+        statusTimeout = setTimeout(() => resetFab(btn), 2600);
+      } else if (state === 'error') {
+        if (textEl) textEl.innerText = text;
+        btn.style.backgroundImage = 'none';
+        btn.style.backgroundColor = '#fef2f2';
+        if (sceneryEl) sceneryEl.style.opacity = '0';
+        if (bgImgEl) bgImgEl.style.opacity = '0';
+        btn.style.borderColor = '#fca5a5';
+        btn.style.color = '#b91c1c';
+
+        statusTimeout = setTimeout(() => resetFab(btn), 2600);
+      }
+    }
+
+    function resetFab(btn) {
+      delete btn.dataset.saving;
+      const textEl = btn.querySelector('#smriti-fab-text');
+      const sceneryEl = btn.querySelector('#smriti-fab-scenery');
+      const bgImgEl = btn.querySelector('#smriti-fab-bg');
+      if (textEl) textEl.innerText = 'Save to Smriti';
+      btn.style.backgroundColor = '#ffffff';
+      btn.style.backgroundImage = 'url("' + BUTTON_BG_URL + '")';
+      btn.style.backgroundPosition = 'right center';
+      btn.style.backgroundSize = 'cover';
+      btn.style.backgroundRepeat = 'no-repeat';
+      if (sceneryEl) sceneryEl.style.opacity = '1';
+      if (bgImgEl) bgImgEl.style.opacity = '1';
+      btn.style.borderColor = 'rgba(15, 23, 42, 0.14)';
+      btn.style.color = '#0f172a';
+    }
 
     document.body.appendChild(fab);
 
@@ -175,7 +234,7 @@
       const reading = !!currentEmail();
       fab.style.opacity = reading ? '1' : '0';
       fab.style.pointerEvents = reading ? 'auto' : 'none';
-    }, 1200);
+    }, 1000);
   }
 
   if (isGmail()) {

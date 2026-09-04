@@ -37,10 +37,11 @@ interface ConfigureResult {
 }
 
 const cardStyle: React.CSSProperties = {
-  background: 'var(--bg-card)',
-  border: '1px solid var(--border-subtle)',
-  borderRadius: '16px',
+  background: 'var(--surface)',
+  border: '1px solid var(--border)',
+  borderRadius: 'var(--radius-md)',
   padding: '20px',
+  boxShadow: 'var(--shadow-card)',
 };
 
 const btnPrimary: React.CSSProperties = {
@@ -48,9 +49,9 @@ const btnPrimary: React.CSSProperties = {
   alignItems: 'center',
   gap: '6px',
   padding: '8px 14px',
-  borderRadius: '9999px',
+  borderRadius: 'var(--radius-sm)',
   border: 'none',
-  background: 'var(--accent-solid)',
+  background: 'var(--accent)',
   color: 'var(--on-accent)',
   fontSize: '12.5px',
   fontWeight: 600,
@@ -64,8 +65,8 @@ const btnGhost: React.CSSProperties = {
   alignItems: 'center',
   gap: '6px',
   padding: '8px 14px',
-  borderRadius: '8px',
-  border: '1px solid var(--border-subtle)',
+  borderRadius: 'var(--radius-sm)',
+  border: '1px solid var(--border)',
   background: 'transparent',
   color: 'var(--text-secondary)',
   fontSize: '12.5px',
@@ -94,9 +95,9 @@ const btnDanger: React.CSSProperties = {
 const inputStyle: React.CSSProperties = {
   width: '100%',
   padding: '10px 40px 10px 12px',
-  background: 'var(--bg-input)',
-  border: '1px solid var(--border-subtle)',
-  borderRadius: '8px',
+  background: 'var(--surface)',
+  border: '1px solid var(--border)',
+  borderRadius: 'var(--radius-sm)',
   color: 'var(--text-primary)',
   fontSize: '13px',
   outline: 'none',
@@ -216,8 +217,8 @@ export const SettingsView: React.FC = () => {
           setEmbApiKey('');
           setEmbApiUrl(s.provider_info?.install_command ? '' : '');
           setEmbLoading(false);
-          if (!s.provider || s.provider === 'gemini') {
-            // First run - show setup wizard
+          // Show wizard only on first run (no provider or default "none")
+          if (!s.provider || s.provider === 'none' || s.provider === 'gemini') {
             setShowSetupWizard(true);
           }
         })
@@ -240,6 +241,13 @@ export const SettingsView: React.FC = () => {
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || 'Could not validate the key');
       setKeyState('success');
+      try {
+        await fetch(`${API_BASE}/api/setup/complete`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ step: 'api_key' }),
+        });
+      } catch {}
     } catch (err: any) {
       setKeyState('error');
       setKeyError(err.message || 'Something went wrong');
@@ -261,6 +269,13 @@ export const SettingsView: React.FC = () => {
       const refreshData = await refreshRes.json();
       setAgents(refreshData.agents || []);
       setSelected(new Set(refreshData.agents?.filter((a: AgentInfo) => a.configured).map((a: AgentInfo) => a.id) || []));
+      try {
+        await fetch(`${API_BASE}/api/setup/complete`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ step: 'agents' }),
+        });
+      } catch {}
     } catch {
       setAgentResults([]);
     } finally {
@@ -347,6 +362,13 @@ export const SettingsView: React.FC = () => {
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || 'Failed to save config');
       setEmbKeyState('success');
+      try {
+        await fetch(`${API_BASE}/api/setup/complete`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ step: 'embedding' }),
+        });
+      } catch {}
       // Refresh status
       const statusRes = await fetch(`${API_BASE}/api/embedding/status`);
       const statusData = await statusRes.json();
@@ -419,6 +441,22 @@ export const SettingsView: React.FC = () => {
 
   const completeSetup = async () => {
     try {
+      // "skip" means no embedding provider — just save provider="none"
+      if (selectedProvider === 'skip') {
+        const res = await fetch(`${API_BASE}/api/embedding/config`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ provider: 'none' }),
+        });
+        if (!res.ok) throw new Error('Failed to save config');
+        const statusRes = await fetch(`${API_BASE}/api/embedding/status`);
+        const statusData = await statusRes.json();
+        setEmbStatus(statusData);
+        setShowSetupWizard(false);
+        setSetupStep('done');
+        return;
+      }
+      
       const res = await fetch(`${API_BASE}/api/embedding/config`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -441,6 +479,13 @@ export const SettingsView: React.FC = () => {
       
       setShowSetupWizard(false);
       setSetupStep('done');
+      try {
+        await fetch(`${API_BASE}/api/setup/complete`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ step: 'embedding' }),
+        });
+      } catch {}
     } catch (err: any) {
       setSetupError(err.message || 'Setup failed');
     }
@@ -459,11 +504,12 @@ export const SettingsView: React.FC = () => {
       <div style={{
         width: '180px',
         padding: '16px 12px',
-        borderRight: '1px solid var(--border-subtle)',
+        borderRight: '1px solid var(--border)',
         display: 'flex',
         flexDirection: 'column',
-        gap: '4px',
+        gap: '2px',
         flexShrink: 0,
+        background: 'var(--surface-secondary)',
       }}>
         <h3 style={{
           fontSize: '11px',
@@ -471,7 +517,7 @@ export const SettingsView: React.FC = () => {
           color: 'var(--text-tertiary)',
           textTransform: 'uppercase',
           letterSpacing: '0.08em',
-          padding: '8px 8px 12px',
+          padding: '8px 12px 12px',
         }}>
           Settings
         </h3>
@@ -487,21 +533,23 @@ export const SettingsView: React.FC = () => {
                 alignItems: 'center',
                 gap: '8px',
                 width: '100%',
-                padding: '8px 10px',
-                borderRadius: '9999px',
+                padding: '7px 12px',
+                borderRadius: 'var(--radius-sm)',
                 border: 'none',
-                background: isActive ? 'var(--glass-highlight)' : 'transparent',
+                background: isActive ? 'var(--surface)' : 'transparent',
                 color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
-                fontSize: '12.5px',
-                fontWeight: isActive ? 600 : 450,
+                fontSize: '13px',
+                fontWeight: isActive ? 500 : 400,
                 cursor: 'pointer',
                 textAlign: 'left',
                 transition: 'all 0.12s ease',
+                boxShadow: isActive ? 'var(--shadow-card)' : 'none',
+                marginBottom: '2px',
               }}
-              onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.background = 'var(--glass-highlight)'; }}
+              onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.background = 'var(--surface)'; }}
               onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.background = 'transparent'; }}
             >
-              <Icon size={14} color={isActive ? 'var(--brand)' : 'var(--text-tertiary)'} style={{ flexShrink: 0 }} />
+              <Icon size={15} color={isActive ? 'var(--accent)' : 'var(--text-tertiary)'} style={{ flexShrink: 0 }} />
               <span>{item.label}</span>
             </button>
           );
@@ -509,7 +557,7 @@ export const SettingsView: React.FC = () => {
       </div>
 
       {/* Settings Content */}
-      <div style={{ flex: 1, overflowY: 'auto', padding: '24px' }}>
+      <div style={{ flex: 1, overflowY: 'auto', padding: '32px' }}>
         {/* ── API Key Section ── */}
         {activeSection === 'api' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', maxWidth: '600px' }}>
@@ -520,6 +568,18 @@ export const SettingsView: React.FC = () => {
               <p style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
                 Smriti uses Groq's free tier to summarize and tag memories. Your key stays on this machine.
               </p>
+              {keyState !== 'success' && (
+                <div style={{
+                  padding: '10px 12px', borderRadius: '8px',
+                  background: 'color-mix(in srgb, var(--accent) 8%, transparent)',
+                  border: '1px solid var(--accent-border)',
+                  color: 'var(--accent-strong)', fontSize: '12px',
+                  display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px',
+                }}>
+                  <AlertCircle size={14} />
+                  Without a Groq key, summaries use basic defaults and entity extraction for the knowledge graph is limited. Add a key for better memory organization.
+                </div>
+              )}
             </div>
 
             <div style={cardStyle}>
@@ -789,6 +849,7 @@ export const SettingsView: React.FC = () => {
                 {setupStep === 'choose' && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                     {[
+                      { id: 'skip', name: 'Skip (keyword search only)', desc: 'No embeddings — search works with keyword matching only. You can enable RAG later.', key: false, docs: '', install: '' },
                       { id: 'gemini', name: 'Google Gemini', desc: 'Free tier — 15 requests/min, no GPU needed', key: true, docs: 'https://aistudio.google.com/apikey', install: '' },
                       { id: 'cohere', name: 'Cohere', desc: 'Free tier — 1,000 requests/month, no GPU needed', key: true, docs: 'https://dashboard.cohere.com/api-keys', install: '' },
                       { id: 'ollama', name: 'Ollama (Local)', desc: 'Free, offline — runs on CPU. Requires Ollama installed.', key: false, docs: '', install: 'winget install Ollama.Ollama' },
@@ -959,13 +1020,23 @@ export const SettingsView: React.FC = () => {
                 ) : embStatus ? (
                   <>
                     <div style={{ display: 'flex', gap: '8px', marginBottom: '12px', flexWrap: 'wrap' }}>
-                      <span style={{
-                        padding: '4px 10px', borderRadius: '6px', fontSize: '11px', fontWeight: 600,
-                        background: embStatus.working ? 'color-mix(in srgb, var(--success) 15%, transparent)' : 'color-mix(in srgb, var(--danger) 15%, transparent)',
-                        color: embStatus.working ? 'var(--success)' : 'var(--danger)',
-                      }}>
-                        {embStatus.working ? '✅ Working' : '❌ Not working'}
-                      </span>
+                      {embStatus.provider === 'none' ? (
+                        <span style={{
+                          padding: '4px 10px', borderRadius: '6px', fontSize: '11px', fontWeight: 600,
+                          background: 'color-mix(in srgb, var(--text-tertiary) 15%, transparent)',
+                          color: 'var(--text-tertiary)',
+                        }}>
+                          RAG: Disabled (keyword search only)
+                        </span>
+                      ) : (
+                        <span style={{
+                          padding: '4px 10px', borderRadius: '6px', fontSize: '11px', fontWeight: 600,
+                          background: embStatus.working ? 'color-mix(in srgb, var(--success) 15%, transparent)' : 'color-mix(in srgb, var(--danger) 15%, transparent)',
+                          color: embStatus.working ? 'var(--success)' : 'var(--danger)',
+                        }}>
+                          {embStatus.working ? '✅ Working' : '❌ Not working'}
+                        </span>
+                      )}
                       <span style={{
                         padding: '4px 10px', borderRadius: '6px', fontSize: '11px', fontWeight: 600,
                         background: embStatus.semantic_search_enabled ? 'color-mix(in srgb, var(--accent) 15%, transparent)' : 'var(--bg-inset)',
@@ -974,6 +1045,35 @@ export const SettingsView: React.FC = () => {
                         {embStatus.semantic_search_enabled ? 'Semantic Search: On' : 'Semantic Search: Off'}
                       </span>
                     </div>
+
+                    {embStatus.provider === 'none' && (
+                      <div style={{
+                        padding: '10px 12px', borderRadius: '8px',
+                        background: 'color-mix(in srgb, var(--accent) 8%, transparent)',
+                        border: '1px solid var(--accent-border)',
+                        color: 'var(--accent-strong)', fontSize: '12px',
+                        marginBottom: '12px',
+                        display: 'flex', alignItems: 'center', gap: '8px',
+                      }}>
+                        <AlertCircle size={14} />
+                        RAG is not set up. Search uses keyword matching only. AI agents using MCP will fall back to keyword search for memory retrieval.
+                        Add an embedding provider below to enable semantic search and hybrid RAG retrieval.
+                      </div>
+                    )}
+
+                    {embStatus.provider !== 'none' && embStatus.provider !== 'skip' && embStatus.semantic_search_enabled && (
+                      <div style={{
+                        padding: '10px 12px', borderRadius: '8px',
+                        background: 'color-mix(in srgb, var(--success) 8%, transparent)',
+                        border: '1px solid color-mix(in srgb, var(--success) 28%, transparent)',
+                        color: 'var(--success)', fontSize: '12px',
+                        marginBottom: '12px',
+                        display: 'flex', alignItems: 'center', gap: '8px',
+                      }}>
+                        <Check size={14} />
+                        Hybrid search is active. Memories are embedded and searchable by meaning. AI agents using MCP can retrieve detailed content via RAG.
+                      </div>
+                    )}
 
                     {embStatus.error && (
                       <div style={{

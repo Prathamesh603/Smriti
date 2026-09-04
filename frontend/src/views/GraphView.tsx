@@ -6,9 +6,9 @@ const API = API_BASE;
 
 const chipStyle: React.CSSProperties = {
   display: 'inline-flex', alignItems: 'center', gap: '6px',
-  background: 'var(--glass-highlight)', border: '1px solid var(--glass-border)',
-  borderRadius: '10px', padding: '6px 12px',
-  color: 'var(--text-secondary)', fontSize: '12px', fontWeight: 600,
+  background: 'var(--surface)', border: '1px solid var(--border)',
+  borderRadius: 'var(--radius-sm)', padding: '6px 12px',
+  color: 'var(--text-secondary)', fontSize: '12px', fontWeight: 500,
   cursor: 'pointer', boxShadow: 'var(--shadow-card)', fontFamily: 'inherit'
 };
 
@@ -469,7 +469,7 @@ export const GraphView: React.FC<{ onSelectMemory?: (id: string) => void }> = ({
           <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '8px', color: 'var(--text-secondary)', fontSize: '13px', zIndex: 5 }}>
             <Network size={28} color="var(--text-tertiary)" />
             No entities in the graph yet.<br />
-            Run <code style={{ color: 'var(--brand)' }}>python -m scripts.backfill_graph</code> to index existing memories.
+            Run <code style={{ color: 'var(--accent)' }}>python -m scripts.backfill_graph</code> to index existing memories.
           </div>
         )}
 
@@ -561,7 +561,7 @@ export const GraphView: React.FC<{ onSelectMemory?: (id: string) => void }> = ({
                       </circle>
                     )}
                     <circle r={r + 4} fill={colorFor(n.type, n.name)} opacity={isSelected ? 0.35 : 0.15} />
-                    <circle r={r} fill={colorFor(n.type, n.name)} stroke={isSelected ? 'var(--brand)' : 'var(--bg)'} strokeWidth={isSelected ? 2.5 : 1.5} />
+                    <circle r={r} fill={colorFor(n.type, n.name)} stroke={isSelected ? 'var(--accent)' : 'var(--bg)'} strokeWidth={isSelected ? 2.5 : 1.5} />
                     <text y={r + 12} fill={isSelected ? 'var(--text-primary)' : 'var(--text-secondary)'} fontSize={isSelected ? 11 : 10} fontWeight={isSelected ? 700 : 400} textAnchor="middle">
                       {n.name.length > 22 ? n.name.slice(0, 20) + '…' : n.name}
                     </text>
@@ -653,7 +653,7 @@ export const GraphView: React.FC<{ onSelectMemory?: (id: string) => void }> = ({
         <div ref={panelRef} className="glass-panel anim-fade-in" style={{
           margin: '0 16px 16px', padding: '20px', borderRadius: '14px',
           border: '1px solid var(--border-subtle)',
-          outline: '1px solid color-mix(in srgb, var(--brand) 35%, transparent)',
+          outline: '1px solid color-mix(in srgb, var(--accent) 35%, transparent)',
           outlineOffset: '-1px'
         }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '12px' }}>

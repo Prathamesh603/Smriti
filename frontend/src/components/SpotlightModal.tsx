@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Search, Link as LinkIcon, PlusCircle, X, Loader2, FileText, CheckCircle2 } from 'lucide-react';
 import { MemoryCard, Memory } from './MemoryCard';
+import { Button } from './ui/Button';
+import { Input } from './ui/Input';
 import { API_BASE } from '../api';
 
 interface SpotlightModalProps {
@@ -144,26 +146,29 @@ export const SpotlightModal: React.FC<SpotlightModalProps> = ({
       style={{
         position: 'fixed',
         inset: 0,
-        backgroundColor: 'var(--backdrop)',
-        backdropFilter: 'blur(16px)',
+        backgroundColor: 'rgba(0,0,0,0.4)',
+        backdropFilter: 'blur(2px)',
         zIndex: 9999,
         display: 'flex',
         alignItems: 'flex-start',
         justifyContent: 'center',
-        paddingTop: '80px'
+        paddingTop: '80px',
       }}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="glass-chrome anim-fade-in"
         style={{
           width: '100%',
           maxWidth: '680px',
           maxHeight: '80vh',
           display: 'flex',
           flexDirection: 'column',
+          background: 'var(--surface)',
+          border: '1px solid var(--border)',
+          borderRadius: 'var(--radius-lg)',
+          boxShadow: 'var(--shadow-modal)',
           overflow: 'hidden',
-          borderRadius: '20px'
+          animation: 'fade-in 0.15s ease-out',
         }}
       >
         {/* Modal Tabs Header */}
@@ -172,95 +177,58 @@ export const SpotlightModal: React.FC<SpotlightModalProps> = ({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            padding: '12px 18px',
-            borderBottom: '1px solid var(--border-hover)',
-            background: 'var(--bg-inset)'
+            padding: '8px 12px',
+            borderBottom: '1px solid var(--border)',
+            background: 'var(--surface-secondary)',
           }}
         >
-          <div style={{ display: 'flex', gap: '8px' }}>
-            <button
+          <div style={{ display: 'flex', gap: '4px' }}>
+            <Button
+              variant={activeTab === 'search' ? 'secondary' : 'ghost'}
+              size="sm"
               onClick={() => setActiveTab('search')}
-              style={{
-                padding: '6px 14px',
-                borderRadius: '9999px',
-                border: 'none',
-                background: activeTab === 'search' ? 'var(--accent-soft)' : 'transparent',
-                color: activeTab === 'search' ? 'var(--accent-strong)' : 'var(--text-secondary)',
-                fontSize: '13px',
-                fontWeight: 600,
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px'
-              }}
+              icon={<Search size={14} />}
             >
-              <Search size={14} /> Search Memories
-            </button>
-
-            <button
+              Search Memories
+            </Button>
+            <Button
+              variant={activeTab === 'url' ? 'secondary' : 'ghost'}
+              size="sm"
               onClick={() => setActiveTab('url')}
-              style={{
-                padding: '6px 14px',
-                borderRadius: '9999px',
-                border: 'none',
-                background: activeTab === 'url' ? 'var(--accent-soft)' : 'transparent',
-                color: activeTab === 'url' ? 'var(--accent-strong)' : 'var(--text-secondary)',
-                fontSize: '13px',
-                fontWeight: 600,
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px'
-              }}
+              icon={<LinkIcon size={14} />}
             >
-              <LinkIcon size={14} /> Fetch URL
-            </button>
-
-            <button
+              Fetch URL
+            </Button>
+            <Button
+              variant={activeTab === 'note' ? 'secondary' : 'ghost'}
+              size="sm"
               onClick={() => setActiveTab('note')}
-              style={{
-                padding: '6px 14px',
-                borderRadius: '9999px',
-                border: 'none',
-                background: activeTab === 'note' ? 'var(--accent-soft)' : 'transparent',
-                color: activeTab === 'note' ? 'var(--accent-strong)' : 'var(--text-secondary)',
-                fontSize: '13px',
-                fontWeight: 600,
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px'
-              }}
+              icon={<PlusCircle size={14} />}
             >
-              <PlusCircle size={14} /> Quick Note
-            </button>
+              Quick Note
+            </Button>
           </div>
 
-          <button
+          <Button
+            variant="ghost"
+            size="icon"
             onClick={onClose}
-            style={{
-              background: 'transparent',
-              border: 'none',
-              color: 'var(--text-tertiary)',
-              cursor: 'pointer'
-            }}
-          >
-            <X size={18} />
-          </button>
+            icon={<X size={16} />}
+          />
         </div>
 
         {/* Tab Body */}
-        <div style={{ padding: '20px', flex: 1, overflowY: 'auto' }}>
+        <div style={{ padding: '24px', flex: 1, overflowY: 'auto' }}>
           {statusMsg && (
             <div
               style={{
-                padding: '10px 14px',
-                borderRadius: '8px',
+                padding: '12px 16px',
+                borderRadius: 'var(--radius-sm)',
                 fontSize: '13px',
                 marginBottom: '16px',
-                background: statusMsg.type === 'success' ? 'color-mix(in srgb, var(--success) 12%, transparent)' : 'color-mix(in srgb, var(--danger) 12%, transparent)',
-                color: statusMsg.type === 'success' ? 'var(--success)' : 'var(--danger)',
-                border: `1px solid ${statusMsg.type === 'success' ? 'color-mix(in srgb, var(--success) 30%, transparent)' : 'color-mix(in srgb, var(--danger) 30%, transparent)'}`,
+                background: statusMsg.type === 'success' ? 'rgba(22, 163, 74, 0.1)' : 'rgba(220, 38, 38, 0.1)',
+                color: statusMsg.type === 'success' ? 'var(--success)' : 'var(--error)',
+                border: `1px solid ${statusMsg.type === 'success' ? 'rgba(22, 163, 74, 0.2)' : 'rgba(220, 38, 38, 0.2)'}`,
                 display: 'flex',
                 alignItems: 'center',
                 gap: '8px'
@@ -272,32 +240,25 @@ export const SpotlightModal: React.FC<SpotlightModalProps> = ({
           )}
 
           {activeTab === 'search' && (
-            <div>
-              <div style={{ position: 'relative', marginBottom: '16px' }}>
-                <Search size={18} style={{ position: 'absolute', left: '14px', top: '14px', color: 'var(--text-tertiary)' }} />
-                <input
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              <div style={{ position: 'relative' }}>
+                <Input
                   ref={inputRef}
-                  type="text"
                   placeholder="Search keywords, topics, code or tags..."
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
+                  icon={<Search size={16} />}
                   style={{
-                    width: '100%',
-                    padding: '12px 14px 12px 42px',
-                    background: 'var(--bg-input)',
-                    border: '1px solid var(--border-hover)',
-                    borderRadius: '10px',
-                    color: 'var(--text-primary)',
-                    fontSize: '14px',
-                    outline: 'none'
+                    fontSize: '15px',
+                    padding: '12px 12px 12px 36px',
                   }}
                 />
                 {loading && (
-                  <Loader2 size={18} className="spin" style={{ position: 'absolute', right: '14px', top: '14px', color: 'var(--accent-strong)' }} />
+                  <Loader2 size={16} className="spin" style={{ position: 'absolute', right: '12px', top: '14px', color: 'var(--text-secondary)' }} />
                 )}
               </div>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 {searchResults.map((item) => (
                   <MemoryCard
                     key={item.id}
@@ -309,7 +270,7 @@ export const SpotlightModal: React.FC<SpotlightModalProps> = ({
                   />
                 ))}
                 {query.trim() && searchResults.length === 0 && !loading && (
-                  <div style={{ textAlign: 'center', color: 'var(--text-tertiary)', padding: '30px' }}>
+                  <div style={{ textAlign: 'center', color: 'var(--text-tertiary)', padding: '32px 0' }}>
                     No memories found matching "{query}"
                   </div>
                 )}
@@ -318,111 +279,68 @@ export const SpotlightModal: React.FC<SpotlightModalProps> = ({
           )}
 
           {activeTab === 'url' && (
-            <form onSubmit={handleStoreUrl} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              <label style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
+            <form onSubmit={handleStoreUrl} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              <label style={{ fontSize: '13px', color: 'var(--text-secondary)', fontWeight: 500 }}>
                 Enter web page URL to scrape, summarize & index:
               </label>
-              <input
+              <Input
                 ref={inputRef}
                 type="url"
                 required
                 placeholder="https://example.com/article"
                 value={urlInput}
                 onChange={(e) => setUrlInput(e.target.value)}
-                style={{
-                  width: '100%',
-                  padding: '12px 14px',
-                  background: 'var(--bg-input)',
-                  border: '1px solid var(--border-hover)',
-                  borderRadius: '10px',
-                  color: 'var(--text-primary)',
-                  fontSize: '14px',
-                  outline: 'none'
-                }}
               />
-              <button
+              <Button
                 type="submit"
                 disabled={loading || !urlInput.trim()}
-                style={{
-                  padding: '10px 18px',
-                  borderRadius: '9999px',
-                  border: 'none',
-                  background: 'var(--accent-solid)',
-                  color: 'var(--on-accent)',
-                  fontWeight: 600,
-                  fontSize: '13px',
-                  cursor: loading ? 'not-allowed' : 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '8px'
-                }}
+                icon={loading ? <Loader2 size={16} className="spin" /> : <LinkIcon size={16} />}
+                style={{ width: '100%', padding: '10px' }}
               >
-                {loading ? <Loader2 size={16} className="spin" /> : <LinkIcon size={16} />}
                 Fetch & Index Page
-              </button>
+              </Button>
             </form>
           )}
 
           {activeTab === 'note' && (
-            <form onSubmit={handleStoreNote} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              <input
+            <form onSubmit={handleStoreNote} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              <Input
                 ref={inputRef}
                 type="text"
                 placeholder="Note Title (Optional)"
                 value={noteTitle}
                 onChange={(e) => setNoteTitle(e.target.value)}
-                style={{
-                  width: '100%',
-                  padding: '10px 14px',
-                  background: 'var(--bg-input)',
-                  border: '1px solid var(--border-hover)',
-                  borderRadius: '10px',
-                  color: 'var(--text-primary)',
-                  fontSize: '14px',
-                  outline: 'none'
-                }}
               />
               <textarea
                 required
-                rows={5}
+                rows={6}
                 placeholder="Type or paste your note, code snippet, or idea here..."
                 value={noteContent}
                 onChange={(e) => setNoteContent(e.target.value)}
                 style={{
                   width: '100%',
-                  padding: '12px 14px',
-                  background: 'var(--bg-input)',
-                  border: '1px solid var(--border-hover)',
-                  borderRadius: '10px',
+                  padding: '12px',
+                  background: 'var(--surface)',
+                  border: '1px solid var(--border)',
+                  borderRadius: 'var(--radius-sm)',
                   color: 'var(--text-primary)',
-                  fontSize: '14px',
+                  fontSize: '13px',
                   outline: 'none',
                   resize: 'none',
-                  fontFamily: 'inherit'
+                  fontFamily: 'inherit',
+                  transition: 'border-color 0.15s ease'
                 }}
+                onFocus={(e) => { e.currentTarget.style.borderColor = 'var(--border-focus)' }}
+                onBlur={(e) => { e.currentTarget.style.borderColor = 'var(--border)' }}
               />
-              <button
+              <Button
                 type="submit"
                 disabled={loading || !noteContent.trim()}
-                style={{
-                  padding: '10px 18px',
-                  borderRadius: '9999px',
-                  border: 'none',
-                  background: 'var(--accent-solid)',
-                  color: 'var(--on-accent)',
-                  fontWeight: 600,
-                  fontSize: '13px',
-                  cursor: loading ? 'not-allowed' : 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '8px'
-                }}
+                icon={loading ? <Loader2 size={16} className="spin" /> : <PlusCircle size={16} />}
+                style={{ width: '100%', padding: '10px' }}
               >
-                {loading ? <Loader2 size={16} className="spin" /> : <PlusCircle size={16} />}
                 Save to Long-Term Memory
-              </button>
+              </Button>
             </form>
           )}
         </div>
@@ -430,3 +348,4 @@ export const SpotlightModal: React.FC<SpotlightModalProps> = ({
     </div>
   );
 };
+

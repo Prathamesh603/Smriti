@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { Filter, RefreshCw, Layers, Calendar, Sparkles } from 'lucide-react';
+import { RefreshCw, Sparkles, X as XIcon, Filter, Layers } from 'lucide-react';
 import { MemoryCard, Memory } from '../components/MemoryCard';
+import { Button } from '../components/ui/Button';
+import { Badge } from '../components/ui/Badge';
+import { EmptyState } from '../components/ui/EmptyState';
 import { API_BASE } from '../api';
 
 interface TimelineViewProps {
@@ -23,14 +26,15 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
   const [selectedSource, setSelectedSource] = useState<string>('all');
 
   const sources = [
-    { id: 'all', label: 'All Sources' },
-    { id: 'chatgpt', label: 'ChatGPT' },
-    { id: 'claude', label: 'Claude' },
-    { id: 'gemini', label: 'Gemini' },
-    { id: 'web', label: 'Web Pages' },
-    { id: 'vscode', label: 'VS Code' },
-    { id: 'youtube', label: 'YouTube' },
-    { id: 'email', label: 'Emails' },
+    { id: 'all', label: 'All Sources', logo: null },
+    { id: 'chatgpt', label: 'ChatGPT', logo: '/logos/chat_gpt.svg' },
+    { id: 'claude', label: 'Claude', logo: '/logos/claude-app-logo_svgstack_com_36991787993474.svg' },
+    { id: 'gemini', label: 'Gemini', logo: '/logos/gemini-app-logo_svgstack_com_37161787993549.svg' },
+    { id: 'web', label: 'Web Pages', logo: '/logos/google-chrome-logo-icon_svgstack_com_28051787993765.svg' },
+    { id: 'twitter', label: 'Twitter', logo: '/logos/X.png' },
+    { id: 'vscode', label: 'VS Code', logo: '/logos/visual-studio-code-logo_svgstack_com_31541787994215.svg' },
+    { id: 'youtube', label: 'YouTube', logo: '/logos/youtube-ios-app-logo_svgstack_com_71531787993892.svg' },
+    { id: 'email', label: 'Emails', logo: '/logos/google-gmail-ios-app-logo_svgstack_com_71551787993681.svg' },
   ];
 
   const fetchMemories = async () => {
@@ -97,145 +101,184 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
   const grouped = groupMemoriesByDate(memories);
 
   return (
-    <div style={{ padding: '24px 32px 40px', maxWidth: '1060px', margin: '0 auto', width: '100%' }}>
-      {/* Header & Source Filters */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px' }}>
+    <div style={{ padding: '32px', maxWidth: '1000px', margin: '0 auto', width: '100%', display: 'flex', flexDirection: 'column', gap: '28px' }}>
+      {/* Header section */}
+      <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between' }}>
         <div>
-          <h2 className="brand-mark" style={{ fontSize: '27px', color: 'var(--text-primary)' }}>
-            Timeline <span className="gradient-text">Stream</span>
-          </h2>
-          <p style={{ fontSize: '13px', color: 'var(--text-secondary)', marginTop: '2px' }}>
-            Chronological log of everything you've remembered
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '6px' }}>
+            <h2 style={{ fontSize: '24px', fontWeight: 600, color: 'var(--text-primary)', margin: 0, letterSpacing: '-0.02em' }}>
+              Timeline
+            </h2>
+            <Badge variant="outline">{memories.length} item{memories.length !== 1 ? 's' : ''}</Badge>
+          </div>
+          <p style={{ fontSize: '14px', color: 'var(--text-secondary)', margin: 0 }}>
+            Chronological log of everything you've remembered across connected tools.
           </p>
         </div>
 
-        <button
+        <Button
+          variant="secondary"
+          size="sm"
           onClick={fetchMemories}
-          title="Refresh Stream"
-          style={{
-            padding: '8px 14px',
-            borderRadius: '9px',
-            border: '1px solid var(--border-subtle)',
-            background: 'var(--bg-card)',
-            color: 'var(--text-secondary)',
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '6px',
-            fontSize: '12px',
-            fontWeight: 500
-          }}
+          icon={<RefreshCw size={14} className={loading ? 'spin' : ''} />}
         >
-          <RefreshCw size={14} className={loading ? 'spin' : ''} /> Refresh
-        </button>
+          Refresh
+        </Button>
       </div>
 
-      {/* Filter Chips Bar */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', overflowX: 'auto', paddingBottom: '14px', marginBottom: '20px' }}>
-        {sources.map((src) => (
-          <button
-            key={src.id}
-            onClick={() => setSelectedSource(src.id)}
-            style={{
-              padding: '6px 13px',
-              borderRadius: '9999px',
-              border: selectedSource === src.id ? '1px solid var(--brand)' : '1px solid var(--border-subtle)',
-              background: selectedSource === src.id ? 'color-mix(in srgb, var(--brand) 14%, transparent)' : 'var(--bg-card)',
-              color: selectedSource === src.id ? 'var(--brand)' : 'var(--text-secondary)',
-              fontSize: '12px',
-              fontWeight: selectedSource === src.id ? 600 : 500,
-              cursor: 'pointer',
-              whiteSpace: 'nowrap'
-            }}
-          >
-            {src.label}
-          </button>
-        ))}
+      {/* Source & Tag Filter Bar with Exact Brand Logos */}
+      <div style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: '8px',
+        overflowX: 'auto',
+        borderBottom: '1px solid var(--border)',
+        padding: '0 0 16px 0',
+      }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--text-tertiary)', fontSize: '12px', paddingRight: '6px' }}>
+          <Filter size={13} />
+          <span>Filter:</span>
+        </div>
+
+        {sources.map((src) => {
+          const isSelected = selectedSource === src.id;
+          return (
+            <button
+              key={src.id}
+              onClick={() => setSelectedSource(src.id)}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '7px',
+                padding: '6px 13px',
+                borderRadius: 'var(--radius-sm)',
+                border: isSelected ? '1px solid var(--accent)' : '1px solid var(--border)',
+                background: isSelected ? 'var(--accent)' : 'var(--surface)',
+                color: isSelected ? 'var(--on-accent)' : 'var(--text-primary)',
+                fontSize: '12.5px',
+                fontWeight: isSelected ? 600 : 500,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+                transition: 'all 0.15s ease',
+                boxShadow: isSelected ? '0 1px 4px rgba(0,0,0,0.12)' : 'none',
+              }}
+              onMouseEnter={(e) => {
+                if (!isSelected) {
+                  e.currentTarget.style.background = 'var(--surface-secondary)';
+                  e.currentTarget.style.borderColor = 'var(--border-focus)';
+                }
+              }}
+              onMouseLeave={(e) => {
+                if (!isSelected) {
+                  e.currentTarget.style.background = 'var(--surface)';
+                  e.currentTarget.style.borderColor = 'var(--border)';
+                }
+              }}
+            >
+              {src.logo ? (
+                <img
+                  src={src.logo}
+                  alt={src.label}
+                  style={{ width: '16px', height: '16px', objectFit: 'contain', flexShrink: 0 }}
+                />
+              ) : (
+                <Layers size={14} color={isSelected ? 'var(--on-accent)' : 'var(--text-tertiary)'} />
+              )}
+              <span>{src.label}</span>
+            </button>
+          );
+        })}
 
         {activeFilterTag && (
-          <span
+          <button
+            onClick={clearFilterTag}
             style={{
-              padding: '4px 10px',
-              borderRadius: '9999px',
-              background: 'var(--pink-soft)',
-              border: '1px solid var(--pink-border)',
-              color: 'var(--pink-strong)',
-              fontSize: '12px',
-              display: 'flex',
+              display: 'inline-flex',
               alignItems: 'center',
               gap: '6px',
+              padding: '5px 12px',
+              borderRadius: 'var(--radius-sm)',
+              border: '1px solid var(--pink-border)',
+              background: 'var(--pink-soft)',
+              color: 'var(--pink)',
+              fontSize: '12px',
+              fontWeight: 600,
               cursor: 'pointer',
-              whiteSpace: 'nowrap'
+              whiteSpace: 'nowrap',
+              fontFamily: 'var(--font-mono)',
             }}
-            onClick={clearFilterTag}
           >
-            Tag: #{activeFilterTag} ✕
-          </span>
+            #{activeFilterTag} <XIcon size={12} />
+          </button>
         )}
       </div>
 
-      {/* Memory Groups — date rail on the left, cards on the right */}
-      {Object.keys(grouped).map((groupKey) => {
-        const groupItems = grouped[groupKey];
-        if (groupItems.length === 0) return null;
+      {/* Memory Timeline Feed */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '36px' }}>
+        {Object.keys(grouped).map((groupKey) => {
+          const groupItems = grouped[groupKey];
+          if (groupItems.length === 0) return null;
 
-        return (
-          <div key={groupKey} style={{ marginBottom: '28px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '14px' }}>
-              <h3 style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--text-tertiary)', textTransform: 'uppercase', letterSpacing: '0.09em' }}>
-                {groupKey}
-              </h3>
-              <span style={{ fontSize: '10.5px', color: 'var(--text-tertiary)', background: 'var(--bg-card)', border: '1px solid var(--border-subtle)', padding: '1px 8px', borderRadius: '9999px' }}>
-                {groupItems.length}
-              </span>
-              <div style={{ flex: 1, height: '1px', background: 'var(--border-subtle)' }} />
-            </div>
+          return (
+            <div key={groupKey} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              {/* Group Section Header */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                <h3 style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)', margin: 0, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                  {groupKey}
+                </h3>
+                <Badge variant="outline">{groupItems.length}</Badge>
+                <div style={{ flex: 1, height: '1px', background: 'var(--border)' }} />
+              </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', position: 'relative', paddingLeft: '20px' }}>
-              {/* vertical rail */}
-              <div style={{
-                position: 'absolute', left: '5px', top: '14px', bottom: '14px',
-                width: '1px', background: 'var(--border-subtle)'
-              }} />
-              {groupItems.map((item) => (
-                <div key={item.id} style={{ position: 'relative' }}>
-                  <span style={{
-                    position: 'absolute', left: '-20px', top: '20px',
-                    width: '9px', height: '9px', borderRadius: '50%',
-                    background: 'var(--accent)', border: '2px solid var(--bg)'
-                  }} />
-                  <MemoryCard
-                    memory={item}
-                    onTagClick={onTagClick}
-                    onViewDetails={onSelectMemory}
-                    onDelete={onDeleteMemory}
-                  />
-                </div>
-              ))}
+              {/* Group Items Rail */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', position: 'relative', paddingLeft: '24px' }}>
+                {/* Vertical Rail Line */}
+                <div style={{
+                  position: 'absolute',
+                  left: '7px',
+                  top: '16px',
+                  bottom: '16px',
+                  width: '2px',
+                  background: 'var(--border)',
+                  borderRadius: '2px'
+                }} />
+
+                {groupItems.map((item) => (
+                  <div key={item.id} style={{ position: 'relative' }}>
+                    {/* Node Dot on Rail */}
+                    <div style={{
+                      position: 'absolute',
+                      left: '-22px',
+                      top: '24px',
+                      width: '10px',
+                      height: '10px',
+                      borderRadius: '50%',
+                      background: 'var(--accent)',
+                      border: '2px solid var(--surface)',
+                      boxShadow: '0 0 0 2px var(--border)',
+                      zIndex: 2
+                    }} />
+
+                    <MemoryCard
+                      memory={item}
+                      onTagClick={onTagClick}
+                      onViewDetails={onSelectMemory}
+                      onDelete={onDeleteMemory}
+                    />
+                  </div>
+                ))}
+              </div>
             </div>
-          </div>
-        );
-      })}
+          );
+        })}
+      </div>
 
       {memories.length === 0 && !loading && (
-        <div
-          className="glass-panel"
-          style={{
-            textAlign: 'center',
-            padding: '60px 20px',
-            color: 'var(--text-secondary)',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            gap: '12px'
-          }}
-        >
-          <Sparkles size={36} color="var(--pink)" />
-          <h3 style={{ fontSize: '16px', color: 'var(--text-primary)' }}>No memories captured yet</h3>
-          <p style={{ fontSize: '13px', maxWidth: '400px', lineHeight: 1.5 }}>
-            Save webpages using the Chrome extension or press <kbd style={{ background: 'var(--bg-input)', border: '1px solid var(--border-subtle)', padding: '2px 6px', borderRadius: '4px', fontFamily: 'var(--font-mono)', fontSize: '11px' }}>Ctrl + K</kbd> to add your first note!
-          </p>
-        </div>
+        <EmptyState
+          icon={<Sparkles size={24} />}
+          title="No memories captured yet"
+          description="Save webpages using the Chrome extension or press Cmd+K to add your first quick note!"
+        />
       )}
     </div>
   );
