@@ -638,6 +638,7 @@ def embedding_config(req: EmbeddingConfigRequest):
         lines = [
             l for l in env_path.read_text(encoding="utf-8").splitlines()
             if not l.strip().startswith(f"{provider_id.upper()}_EMBEDDING_")
+            and not l.strip().startswith("SMRITI_SEMANTIC_SEARCH=")
         ]
 
     if req.api_key:
@@ -647,14 +648,15 @@ def embedding_config(req: EmbeddingConfigRequest):
         lines.append(f"{provider_id.upper()}_EMBEDDING_URL={req.api_url}")
         os.environ[f"{provider_id.upper()}_EMBEDDING_URL"] = req.api_url
 
-    env_path.write_text("\n".join(lines) + "\n" if lines else "", encoding="utf-8")
+    # Persist the semantic flag: the MCP server is a separate OS process
+    # (exe --mcp per agent session) and only sees this process's live
+    # os.environ if it inherits it — .env via load_dotenv is the reliable
+    # channel, so memory_search flips to hybrid there too after a restart.
+    flag = "0" if provider_id == "none" else "1"
+    lines.append(f"SMRITI_SEMANTIC_SEARCH={flag}")
+    os.environ["SMRITI_SEMANTIC_SEARCH"] = flag
 
-    # Update SMRITI_SEMANTIC_SEARCH env var so MCP tools pick up the change
-    # without restarting the backend
-    if provider_id == "none":
-        os.environ["SMRITI_SEMANTIC_SEARCH"] = "0"
-    else:
-        os.environ["SMRITI_SEMANTIC_SEARCH"] = "1"
+    env_path.write_text("\n".join(lines) + "\n" if lines else "", encoding="utf-8")
 
     # Drop cached provider/model + stale Chroma collection handle so the next
     # search uses the new provider immediately (no restart, no reload storm).
