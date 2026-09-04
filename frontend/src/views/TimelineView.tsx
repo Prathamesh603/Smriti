@@ -30,6 +30,16 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
     { id: 'chatgpt', label: 'ChatGPT', logo: '/logos/chat_gpt.svg' },
     { id: 'claude', label: 'Claude', logo: '/logos/claude-app-logo_svgstack_com_36991787993474.svg' },
     { id: 'gemini', label: 'Gemini', logo: '/logos/gemini-app-logo_svgstack_com_37161787993549.svg' },
+    { id: 'copilot', label: 'Copilot', logo: '/logos/copilot-app-logo_svgstack_com_36941787993498.svg' },
+    { id: 'cursor', label: 'Cursor', logo: '/logos/cursor-ai-logo_svgstack_com_71301787994256.svg' },
+    { id: 'opencode', label: 'OpenCode', logo: '/logos/opencode_logo.png' },
+    { id: 'ollama', label: 'Ollama', logo: '/logos/ollama-logo_svgstack_com_71401787994282.svg' },
+    { id: 'qwen', label: 'Qwen', logo: '/logos/qwenlm-app-logo_svgstack_com_37531787993612.svg' },
+    { id: 'codex', label: 'Codex', logo: '/logos/Codex_OpenAi.png' },
+    { id: 'deepseek', label: 'DeepSeek', logo: '/logos/deepseek-app-logo_svgstack_com_37081787993522.svg' },
+    { id: 'grok', label: 'Grok', logo: '/logos/grok-ai-app-logo_svgstack_com_37211787993589.svg' },
+    { id: 'mistral', label: 'Mistral', logo: '/logos/mistral-ai-app-logo_svgstack_com_37351787993569.svg' },
+    { id: 'notion', label: 'Notion', logo: '/logos/notion-logo_svgstack_com_37381787996026.svg' },
     { id: 'web', label: 'Web Pages', logo: '/logos/google-chrome-logo-icon_svgstack_com_28051787993765.svg' },
     { id: 'twitter', label: 'Twitter', logo: '/logos/X.png' },
     { id: 'vscode', label: 'VS Code', logo: '/logos/visual-studio-code-logo_svgstack_com_31541787994215.svg' },
@@ -188,15 +198,24 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
             </button>
           );
         })}
+      </div>
 
-        {activeFilterTag && (
+      {/* Active Tag Filter - shown below source bar */}
+      {activeFilterTag && (
+        <div style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: '8px',
+          padding: '0 0 12px 0',
+        }}>
+          <span style={{ fontSize: '11px', color: 'var(--text-tertiary)', fontWeight: 500 }}>Tag filter:</span>
           <button
             onClick={clearFilterTag}
             style={{
               display: 'inline-flex',
               alignItems: 'center',
               gap: '6px',
-              padding: '5px 12px',
+              padding: '4px 12px',
               borderRadius: 'var(--radius-sm)',
               border: '1px solid var(--pink-border)',
               background: 'var(--pink-soft)',
@@ -206,12 +225,21 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
               cursor: 'pointer',
               whiteSpace: 'nowrap',
               fontFamily: 'var(--font-mono)',
+              transition: 'all 0.15s ease',
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.background = 'var(--pink)';
+              e.currentTarget.style.color = 'var(--on-pink)';
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.background = 'var(--pink-soft)';
+              e.currentTarget.style.color = 'var(--pink)';
             }}
           >
             #{activeFilterTag} <XIcon size={12} />
           </button>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* Memory Timeline Feed */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '36px' }}>

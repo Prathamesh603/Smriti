@@ -77,11 +77,19 @@ const SourceItem: React.FC<{
         </div>
         <div>
           <div style={{ fontSize: '13px', fontWeight: 500, color: 'var(--text-primary)' }}>{name}</div>
-          <div style={{ fontSize: '12px', color: 'var(--text-tertiary)', marginTop: '2px' }}>{description}</div>
+          <div style={{
+            fontSize: '12px',
+            color: 'var(--text-tertiary)',
+            marginTop: '2px',
+            maxWidth: '320px',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+          }}>{description}</div>
         </div>
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexShrink: 0 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
           <div style={{
             width: '8px',
@@ -90,7 +98,7 @@ const SourceItem: React.FC<{
             background: statusColors[status],
             boxShadow: status === 'connected' ? `0 0 6px ${statusColors[status]}` : 'none',
           }} />
-          <span style={{ fontSize: '12px', color: statusColors[status], fontWeight: 500 }}>
+          <span style={{ fontSize: '12px', color: statusColors[status], fontWeight: 500, whiteSpace: 'nowrap' }}>
             {statusLabels[status]}
           </span>
         </div>

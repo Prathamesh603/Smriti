@@ -15,9 +15,9 @@
     "retention_days": 365
   },
   "embedding": {
-    "provider": "gemini",
-    "model": "google-gemini",
-    "dimension": 768,
+    "provider": "local",
+    "model": "local-model-torch",
+    "dimension": 384,
     "semantic_search_enabled": true
   },
   "search": {

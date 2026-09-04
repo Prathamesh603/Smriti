@@ -36,12 +36,52 @@
 
   async function silentSave(payload) {
     try {
-      await fetch(API, {
+      const res = await fetch(API, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
-    } catch {}
+      return res.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  function showToast(message, isError) {
+    if (document.getElementById('smriti-x-toast')) return;
+    const toast = document.createElement('div');
+    toast.id = 'smriti-x-toast';
+    toast.style.cssText =
+      'position:fixed;bottom:32px;right:32px;z-index:2147483647;display:flex;align-items:center;gap:8px;' +
+      'padding:8px 16px 8px 10px;border-radius:9999px;cursor:default;' +
+      'border:1px solid rgba(15, 23, 42, 0.14);' +
+      'box-shadow:0 12px 36px rgba(0,0,0,0.16), 0 3px 10px rgba(0,0,0,0.08);' +
+      'color:#0f172a;font-size:13px;font-weight:700;letter-spacing:-0.015em;' +
+      'font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;' +
+      'transition:all 0.28s cubic-bezier(0.16, 1, 0.3, 1);opacity:0;pointer-events:none;overflow:hidden;user-select:none;';
+    toast.style.backgroundColor = '#ffffff';
+    toast.style.backgroundImage = 'url("' + BUTTON_BG_URL + '")';
+    toast.style.backgroundPosition = 'right center';
+    toast.style.backgroundSize = 'cover';
+    toast.style.backgroundRepeat = 'no-repeat';
+    toast.innerHTML =
+      '<img src="' + BUTTON_BG_URL + '" alt="" style="position:absolute;top:0;right:0;height:100%;width:100%;object-fit:cover;object-position:left center;pointer-events:none;z-index:0;" />' +
+      '<div style="position:absolute;inset:0;background:linear-gradient(90deg, #ffffff 0%, rgba(255,255,255,0.95) 25%, rgba(255,255,255,0.7) 50%, rgba(255,255,255,0.0) 100%);pointer-events:none;z-index:0;"></div>' +
+      '<img src="' + LOGO_URL + '" alt="Smriti" style="width:20px;height:20px;border-radius:5px;display:block;flex-shrink:0;position:relative;z-index:1;box-shadow:0 2px 6px rgba(0,0,0,0.15);" />' +
+      '<span style="position:relative;z-index:1;white-space:nowrap;">' + message + '</span>';
+    document.body.appendChild(toast);
+    toast.style.transform = 'translateY(20px)';
+    requestAnimationFrame(() => {
+      toast.style.transition = 'all 0.35s cubic-bezier(0.16, 1, 0.3, 1)';
+      toast.style.opacity = '1';
+      toast.style.transform = 'translateY(0)';
+    });
+    setTimeout(() => {
+      toast.style.transition = 'all 0.35s cubic-bezier(0.16, 1, 0.3, 1)';
+      toast.style.opacity = '0';
+      toast.style.transform = 'translateY(20px)';
+      setTimeout(() => toast.remove(), 350);
+    }, 2200);
   }
 
   if (isX()) {
@@ -54,7 +94,10 @@
         const article = bookmarkBtn.closest('article');
         if (article) {
           const tw = extractTweet(article);
-          if (tw.text) setTimeout(() => silentSave(tweetPayload(tw, 'bookmark')), 400);
+          if (tw.text) setTimeout(async () => {
+            const ok = await silentSave(tweetPayload(tw, 'bookmark'));
+            showToast(ok ? 'Bookmarked to Smriti' : 'Could not reach Smriti', !ok);
+          }, 400);
         }
         return;
       }
@@ -64,13 +107,14 @@
         const draft = document.querySelector('[data-testid="tweetTextarea_0"]');
         const text = clean(draft ? draft.innerText : '');
         if (text) {
-          setTimeout(() => {
-            silentSave({
+          setTimeout(async () => {
+            const ok = await silentSave({
               url: location.href,
               title: 'Your post',
               content: text,
               extra: { platform: 'twitter', kind: 'post', posted_at: new Date().toISOString() },
             });
+            showToast(ok ? 'Post saved' : 'Could not save', !ok);
           }, 800);
         }
       }
@@ -122,8 +166,8 @@
 
     // Button internal layout: Left Logo (28px) + Text Label + Gradient overlay preserving right artwork visibility
     fab.innerHTML =
-      '<img id="smriti-fab-bg" src="' + BUTTON_BG_URL + '" alt="" aria-hidden="true" style="position:absolute;top:0;right:0;height:100%;width:78%;object-fit:cover;object-position:right center;pointer-events:none;z-index:0;" />' +
-      '<div id="smriti-fab-scenery" style="position:absolute;inset:0;background:linear-gradient(90deg, #ffffff 0%, rgba(255,255,255,0.95) 30%, rgba(255,255,255,0.45) 58%, rgba(255,255,255,0.0) 100%);pointer-events:none;z-index:0;"></div>' +
+      '<img id="smriti-fab-bg" src="' + BUTTON_BG_URL + '" alt="" aria-hidden="true" style="position:absolute;top:0;left:0;height:100%;width:100%;object-fit:cover;object-position:left center;pointer-events:none;z-index:0;" />' +
+      '<div id="smriti-fab-scenery" style="position:absolute;inset:0;background:linear-gradient(90deg, #ffffff 0%, rgba(255,255,255,0.95) 25%, rgba(255,255,255,0.7) 50%, rgba(255,255,255,0.0) 100%);pointer-events:none;z-index:0;"></div>' +
       '<img src="' + LOGO_URL + '" alt="Smriti" style="width:28px;height:28px;border-radius:7px;display:block;flex-shrink:0;position:relative;z-index:1;box-shadow:0 2px 6px rgba(0,0,0,0.15);" />' +
       '<span id="smriti-fab-text" style="position:relative;z-index:1;white-space:nowrap;">Save to Smriti</span>';
 
@@ -189,12 +233,7 @@
         btn.style.color = '#0f172a';
       } else if (state === 'success') {
         if (textEl) textEl.innerText = text;
-        btn.style.backgroundImage = 'none';
-        btn.style.backgroundColor = '#f0fdf4';
-        if (sceneryEl) sceneryEl.style.opacity = '0';
-        if (bgImgEl) bgImgEl.style.opacity = '0';
-        btn.style.borderColor = '#86efac';
-        btn.style.color = '#15803d';
+        btn.style.backgroundColor = '#ffffff';
 
         statusTimeout = setTimeout(() => resetFab(btn), 2600);
       } else if (state === 'error') {

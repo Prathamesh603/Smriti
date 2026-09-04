@@ -7,7 +7,7 @@ export const Footer = () => (
       </div>
 
       <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap' }}>
-        {['Privacy', 'GitHub', 'Twitter', 'Contact'].map(l => (
+        {['Privacy', 'Twitter', 'Contact'].map(l => (
           <a key={l} href="#" style={{ fontSize: 13, color: 'rgba(255,255,255,0.45)', textDecoration: 'none', transition: 'color 0.15s' }}
           onMouseEnter={e => (e.currentTarget.style.color = '#fff')}
           onMouseLeave={e => (e.currentTarget.style.color = 'rgba(255,255,255,0.45)')}

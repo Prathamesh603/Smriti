@@ -19,9 +19,6 @@ export const CTASection = () => (
           <Download size={18} />
           Download for Windows
         </a>
-        <a href="https://github.com/getsmriti/smriti" className="btn btn-lg" style={{ background: 'rgba(255,255,255,0.08)', color: '#fff', border: '1.5px solid rgba(255,255,255,0.15)', borderRadius: 12, backdropFilter: 'blur(8px)', justifyContent: 'center' }}>
-          GitHub
-        </a>
       </div>
     </div>
   </section>

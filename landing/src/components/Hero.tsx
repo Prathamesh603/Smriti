@@ -7,17 +7,16 @@ export const Hero = () => (
 
     <div className="hero__center">
 
-      <br />
-      <br />
+
       <h1 id="hero-title">
-        Your local ambient<br />memory for AI.
+        Your second brain <span className="hero__accent">for every AI.</span>
       </h1>
 
       <p className="hero__tagline">
         Smriti quietly captures your context, connects what matters,
         and gives it to your AI when it needs it.
       </p>
-
+      <br />
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '14px', marginTop: '28px' }}>
         <a className="hero__download-btn" href="#download">
           <Download size={18} />
