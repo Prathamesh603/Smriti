@@ -15,6 +15,8 @@ import {
   EyeOff,
   Save,
   Globe,
+  Database,
+  FlaskConical,
 } from 'lucide-react';
 import { API_BASE } from '../api';
 
@@ -113,7 +115,7 @@ const AVAILABLE_PROVIDERS = [
 ];
 
 export const SettingsView: React.FC = () => {
-  const [activeSection, setActiveSection] = useState<'api' | 'agents' | 'embedding' | 'extension'>('api');
+  const [activeSection, setActiveSection] = useState<'api' | 'agents' | 'embedding' | 'rag' | 'extension'>('api');
 
   // API Key state
   const [apiKey, setApiKey] = useState('');
@@ -253,11 +255,14 @@ export const SettingsView: React.FC = () => {
         });
       fetchRagStatus();
     }
+    if (activeSection === 'rag') {
+      fetchRagStatus();
+    }
   }, [activeSection]);
 
   // Poll RAG status while a backfill is running
   useEffect(() => {
-    if (activeSection !== 'embedding' || !ragStatus?.backfill.running) return;
+    if ((activeSection !== 'embedding' && activeSection !== 'rag') || !ragStatus?.backfill.running) return;
     const t = setInterval(fetchRagStatus, 2000);
     return () => clearInterval(t);
   }, [activeSection, ragStatus?.backfill.running]);
@@ -489,6 +494,46 @@ export const SettingsView: React.FC = () => {
     }
   };
 
+  // ── RAG test console (pure vector retrieval, no keyword mixing) ──
+  interface RagTestChunk {
+    chunk_index: number;
+    distance: number;
+    text: string;
+  }
+  interface RagTestResult {
+    memory_id: string;
+    title: string;
+    source: string;
+    chunks: RagTestChunk[];
+  }
+  const [ragQuery, setRagQuery] = useState('');
+  const [ragTestResults, setRagTestResults] = useState<RagTestResult[] | null>(null);
+  const [ragTestNote, setRagTestNote] = useState('');
+  const [ragTesting, setRagTesting] = useState(false);
+
+  const runRagTest = async () => {
+    const q = ragQuery.trim();
+    if (!q) return;
+    setRagTesting(true);
+    setRagTestNote('');
+    try {
+      const res = await fetch(`${API_BASE}/api/rag/test`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query: q, top_k: 5 }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'RAG test failed');
+      setRagTestResults(data.results || []);
+      setRagTestNote(data.note || '');
+    } catch (err: any) {
+      setRagTestResults(null);
+      setRagTestNote(err.message || 'RAG test failed');
+    } finally {
+      setRagTesting(false);
+    }
+  };
+
   // Setup wizard handlers
   const startSetup = (providerId: string) => {
     setSelectedProvider(providerId);
@@ -555,6 +600,7 @@ export const SettingsView: React.FC = () => {
     { id: 'api' as const, label: 'API Key', icon: KeyRound },
     { id: 'agents' as const, label: 'Agents', icon: Bot },
     { id: 'embedding' as const, label: 'Embedding', icon: Globe },
+    { id: 'rag' as const, label: 'RAG Index', icon: Database },
     { id: 'extension' as const, label: 'Extension', icon: Puzzle },
   ];
 
@@ -1135,79 +1181,20 @@ export const SettingsView: React.FC = () => {
                       </div>
                     )}
 
-                    {/* ── RAG Index: memories total vs chunk-indexed ── */}
+                    {/* RAG lives in its own section now — slim pointer only */}
                     {embStatus.provider !== 'none' && (
-                      <div style={{
-                        padding: '12px', borderRadius: '8px',
-                        background: 'var(--bg-inset)',
-                        border: '1px solid var(--border-subtle)',
-                        marginBottom: '12px',
-                      }}>
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-                          <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-primary)' }}>RAG Index</div>
-                          {ragStatus && (
-                            <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--accent-strong)' }}>
-                              {Math.round(ragStatus.coverage * 100)}% indexed
-                            </div>
-                          )}
-                        </div>
-                        {ragStatus ? (
-                          <>
-                            <div style={{ display: 'flex', gap: '16px', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '8px', flexWrap: 'wrap' }}>
-                              <span>Memories: <strong style={{ color: 'var(--text-primary)' }}>{ragStatus.total_memories}</strong></span>
-                              <span>Indexed: <strong style={{ color: 'var(--text-primary)' }}>{ragStatus.indexed_memories}</strong></span>
-                              <span>Chunks: <strong style={{ color: 'var(--text-primary)' }}>{ragStatus.total_chunks}</strong></span>
-                            </div>
-                            <div style={{ height: '6px', borderRadius: '3px', background: 'var(--border-subtle)', overflow: 'hidden', marginBottom: '10px' }}>
-                              <div style={{
-                                height: '100%', width: `${Math.round(ragStatus.coverage * 100)}%`,
-                                background: 'var(--accent-strong)', transition: 'width 0.5s ease',
-                              }} />
-                            </div>
-                            {ragStatus.backfill.running ? (
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', color: 'var(--text-secondary)' }}>
-                                <Loader2 size={14} className="spin" />
-                                Backfilling… {ragStatus.backfill.processed}/{ragStatus.backfill.total} memories
-                                (indexed {ragStatus.backfill.indexed}{ragStatus.backfill.failed > 0 ? `, failed ${ragStatus.backfill.failed}` : ''})
-                              </div>
-                            ) : ragStatus.needs_backfill ? (
-                              <div>
-                                <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '8px' }}>
-                                  {ragStatus.total_memories - ragStatus.indexed_memories} memories were saved before embeddings were enabled and are keyword-only.
-                                </div>
-                                <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-                                  <button onClick={() => startBackfill(false)} style={btnPrimary}>
-                                    <RefreshCw size={13} />
-                                    Backfill RAG index
-                                  </button>
-                                  <button
-                                    onClick={() => startBackfill(true)}
-                                    style={{ ...btnGhost, padding: '6px 10px', fontSize: '11.5px' }}
-                                  >
-                                    Re-index all
-                                  </button>
-                                </div>
-                              </div>
-                            ) : (
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: 'var(--success)' }}>
-                                <Check size={13} /> Every memory is indexed for semantic search.
-                              </div>
-                            )}
-                            {ragStatus.backfill.error && (
-                              <div style={{ fontSize: '11.5px', color: 'var(--danger)', marginTop: '8px' }}>
-                                Last backfill error: {ragStatus.backfill.error}
-                              </div>
-                            )}
-                            {ragError && (
-                              <div style={{ fontSize: '11.5px', color: 'var(--danger)', marginTop: '8px' }}>
-                                {ragError}
-                              </div>
-                            )}
-                          </>
-                        ) : (
-                          <div style={{ fontSize: '12px', color: 'var(--text-tertiary)' }}>Loading index stats…</div>
-                        )}
-                      </div>
+                      <button
+                        onClick={() => setActiveSection('rag')}
+                        style={{
+                          ...btnGhost, width: '100%', justifyContent: 'flex-start',
+                          marginBottom: '12px',
+                        }}
+                      >
+                        <Database size={13} />
+                        {ragStatus
+                          ? `RAG index: ${ragStatus.indexed_memories}/${ragStatus.total_memories} memories · open RAG Index →`
+                          : 'RAG index status →'}
+                      </button>
                     )}
 
                     {embStatus.error && (
@@ -1367,6 +1354,175 @@ export const SettingsView: React.FC = () => {
                 ) : null}
               </div>
             )}
+          </div>
+        )}
+
+        {/* ── RAG Index Section: dashboard + backfill + pure-RAG test ── */}
+        {activeSection === 'rag' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', maxWidth: '650px' }}>
+            <div>
+              <h2 style={{ fontSize: '18px', fontWeight: 700, color: 'var(--text-primary)', marginBottom: '6px' }}>
+                RAG Index
+              </h2>
+              <p style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
+                Enabled embeddings after using Smriti for a while? Older memories are keyword-only until you backfill them below.
+                New saves are indexed automatically.
+              </p>
+            </div>
+
+            {/* Status dashboard */}
+            <div style={cardStyle}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '14px' }}>
+                <div style={{
+                  width: 32, height: 32, borderRadius: 8,
+                  background: 'var(--accent-soft)',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  color: 'var(--accent-strong)',
+                }}>
+                  <Database size={16} />
+                </div>
+                <div>
+                  <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>Index Status</div>
+                  <div style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>
+                    {ragStatus ? `${ragStatus.provider} · ${ragStatus.dimension} dims · ${ragStatus.collection || 'no collection'}` : 'Loading…'}
+                  </div>
+                </div>
+                <button onClick={fetchRagStatus} style={{ ...btnGhost, marginLeft: 'auto', padding: '6px 10px', fontSize: '11.5px' }}>
+                  <RefreshCw size={12} /> Refresh
+                </button>
+              </div>
+              {ragStatus ? (
+                <>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '8px', marginBottom: '12px' }}>
+                    {[
+                      { label: 'Memories', value: ragStatus.total_memories },
+                      { label: 'Indexed', value: ragStatus.indexed_memories },
+                      { label: 'Chunks', value: ragStatus.total_chunks },
+                      { label: 'Coverage', value: `${Math.round(ragStatus.coverage * 100)}%` },
+                    ].map((s) => (
+                      <div key={s.label} style={{
+                        background: 'var(--bg-inset)', border: '1px solid var(--border-subtle)',
+                        borderRadius: '8px', padding: '10px 8px', textAlign: 'center',
+                      }}>
+                        <div style={{ fontSize: '18px', fontWeight: 700, color: 'var(--text-primary)' }}>{s.value}</div>
+                        <div style={{ fontSize: '10.5px', color: 'var(--text-tertiary)', marginTop: '2px' }}>{s.label}</div>
+                      </div>
+                    ))}
+                  </div>
+                  <div style={{ height: '6px', borderRadius: '3px', background: 'var(--border-subtle)', overflow: 'hidden' }}>
+                    <div style={{
+                      height: '100%', width: `${Math.round(ragStatus.coverage * 100)}%`,
+                      background: 'var(--accent-strong)', transition: 'width 0.5s ease',
+                    }} />
+                  </div>
+                </>
+              ) : (
+                <div style={{ fontSize: '12px', color: 'var(--text-tertiary)' }}>Loading index stats…</div>
+              )}
+            </div>
+
+            {/* Backfill */}
+            <div style={cardStyle}>
+              <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '6px' }}>
+                Backfill missing embeddings
+              </div>
+              <p style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '12px' }}>
+                Embeds every memory that has no chunks yet. Runs in the background — you can keep using the app.
+              </p>
+              {ragStatus?.backfill.running ? (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', color: 'var(--text-secondary)' }}>
+                  <Loader2 size={14} className="spin" />
+                  Backfilling… {ragStatus.backfill.processed}/{ragStatus.backfill.total} memories
+                  (indexed {ragStatus.backfill.indexed}{ragStatus.backfill.failed > 0 ? `, failed ${ragStatus.backfill.failed}` : ''})
+                </div>
+              ) : (
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  <button
+                    onClick={() => startBackfill(false)}
+                    disabled={!ragStatus?.needs_backfill}
+                    style={{ ...btnPrimary, opacity: ragStatus?.needs_backfill ? 1 : 0.5, cursor: ragStatus?.needs_backfill ? 'pointer' : 'not-allowed' }}
+                  >
+                    <RefreshCw size={13} />
+                    {ragStatus && !ragStatus.needs_backfill ? 'Index complete' : 'Backfill now'}
+                  </button>
+                  <button onClick={() => startBackfill(true)} style={{ ...btnGhost, padding: '6px 10px', fontSize: '11.5px' }}>
+                    Re-index all
+                  </button>
+                </div>
+              )}
+              {ragStatus?.backfill.error && (
+                <div style={{ fontSize: '11.5px', color: 'var(--danger)', marginTop: '8px' }}>
+                  Last backfill error: {ragStatus.backfill.error}
+                </div>
+              )}
+              {ragError && (
+                <div style={{ fontSize: '11.5px', color: 'var(--danger)', marginTop: '8px' }}>
+                  {ragError}
+                </div>
+              )}
+            </div>
+
+            {/* Pure-RAG test console */}
+            <div style={cardStyle}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '6px' }}>
+                <div style={{
+                  width: 32, height: 32, borderRadius: 8,
+                  background: 'var(--accent-soft)',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  color: 'var(--accent-strong)',
+                }}>
+                  <FlaskConical size={16} />
+                </div>
+                <div>
+                  <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>Test RAG retrieval</div>
+                  <div style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>Vector chunks only — no keyword mixing, with distances</div>
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
+                <input
+                  value={ragQuery}
+                  onChange={(e) => setRagQuery(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') runRagTest(); }}
+                  placeholder="Try a meaning-query, e.g. ideas about cooking…"
+                  style={{ ...inputStyle, paddingRight: '12px' }}
+                />
+                <button
+                  onClick={runRagTest}
+                  disabled={ragTesting || !ragQuery.trim()}
+                  style={{ ...btnPrimary, opacity: ragTesting || !ragQuery.trim() ? 0.5 : 1, whiteSpace: 'nowrap' }}
+                >
+                  {ragTesting ? <Loader2 size={14} className="spin" /> : <FlaskConical size={14} />}
+                  Test
+                </button>
+              </div>
+              {ragTestNote && (
+                <div style={{ fontSize: '12px', color: 'var(--text-tertiary)', marginBottom: '8px' }}>{ragTestNote}</div>
+              )}
+              {ragTestResults && ragTestResults.length === 0 && !ragTestNote && (
+                <div style={{ fontSize: '12px', color: 'var(--text-tertiary)' }}>No chunk matched. Backfill first, or try different words.</div>
+              )}
+              {ragTestResults?.map((g) => (
+                <div key={g.memory_id} style={{
+                  border: '1px solid var(--border-subtle)', borderRadius: '8px',
+                  padding: '10px 12px', marginBottom: '8px', background: 'var(--bg-inset)',
+                }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', marginBottom: '6px' }}>
+                    <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {g.title || g.memory_id}
+                    </div>
+                    <div style={{ fontSize: '10.5px', color: 'var(--text-tertiary)', whiteSpace: 'nowrap' }}>{g.source}</div>
+                  </div>
+                  {g.chunks.map((c, i) => (
+                    <div key={i} style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: i < g.chunks.length - 1 ? '6px' : 0 }}>
+                      <span style={{ fontFamily: 'var(--font-mono)', fontSize: '10.5px', color: 'var(--accent-strong)', marginRight: '6px' }}>
+                        {c.distance.toFixed(4)}
+                      </span>
+                      {c.text.length > 220 ? `${c.text.slice(0, 220)}…` : c.text}
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
           </div>
         )}
 

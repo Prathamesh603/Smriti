@@ -727,6 +727,13 @@ class BackfillRequest(BaseModel):
     force: bool = False
 
 
+class RagTestRequest(BaseModel):
+    query: str
+    top_k: int = 5
+    source: str = "all"
+    memory_ids: Optional[List[str]] = None
+
+
 _BACKFILL_STATE: dict = {
     "running": False,
     "total": 0,
@@ -899,6 +906,59 @@ def rag_backfill(req: BackfillRequest):
     t = threading.Thread(target=_run_backfill, args=(req.limit, req.force), daemon=True)
     t.start()
     return {"started": True}
+
+
+@app.post("/api/rag/test")
+def rag_test(req: RagTestRequest):
+    """Pure RAG retrieval probe — chunk search ONLY, no keyword mixing.
+
+    Powers the settings test console so users see exactly what the vector
+    index returns (distances included). Never falls back to keyword: an
+    empty/unavailable index returns count 0 with a note.
+    """
+    from smriti.database import Database
+    from smriti.rag_store import RAGStore
+    if not (req.query or "").strip():
+        raise HTTPException(status_code=400, detail="query must not be empty")
+    top_k = max(min(int(req.top_k or 5), 20), 1)
+    rag = RAGStore()
+    if rag.collection is None:
+        return {"mode": "rag", "count": 0, "results": [],
+                "note": "RAG store unavailable (chromadb missing or locked)"}
+    try:
+        hits = rag.search(
+            req.query, top_k=top_k,
+            memory_ids=req.memory_ids or None,
+            source=req.source if req.source and req.source != "all" else None,
+        )
+    except Exception as exc:
+        print(f"[smriti] rag test failed: {exc}", file=sys.stderr)
+        return {"mode": "rag", "count": 0, "results": [],
+                "note": f"RAG query failed: {exc}"}
+    if not hits:
+        return {"mode": "rag", "count": 0, "results": [],
+                "note": "No chunk embeddings matched (index empty or provider off?)"}
+    db = Database()
+    mem_ids = sorted({meta.get("memory_id", "") for _, _, meta in hits if meta.get("memory_id")})
+    titles = {m["id"]: (m.get("title", ""), m.get("source", "")) for m in db.get_memories_by_ids(mem_ids)}
+    grouped: dict = {}
+    for chunk_id, distance, meta in hits:
+        mid = meta.get("memory_id", "")
+        title, source = titles.get(mid, ("(deleted)", "?"))
+        entry = grouped.setdefault(mid, {
+            "memory_id": mid, "title": title, "source": source, "chunks": []})
+        entry["chunks"].append({
+            "chunk_index": meta.get("chunk_index", 0),
+            "distance": round(float(distance), 4),
+            "text": meta.get("chunk_text", ""),
+        })
+    results = sorted(
+        grouped.values(),
+        key=lambda g: min(c["distance"] for c in g["chunks"]),
+    )
+    for g in results:
+        g["chunks"] = sorted(g["chunks"], key=lambda c: c["distance"])[:top_k]
+    return {"mode": "rag", "count": len(results), "results": results}
 
 
 # ── Browser Extension ────────────────────────────────────────────────────
