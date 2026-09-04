@@ -43,6 +43,24 @@ app.add_middleware(
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 groq_client = Groq(api_key=GROQ_API_KEY) if GROQ_API_KEY else None
 
+# Short captures (e.g. 1-2 line X posts) skip the Groq summary call entirely —
+# the content itself IS the summary. One LLM round-trip saved per capture.
+# Override with SMRITI_SUMMARY_MIN_CHARS env (0 = always summarize).
+try:
+    SUMMARY_MIN_CHARS = int(os.getenv("SMRITI_SUMMARY_MIN_CHARS", "300"))
+except ValueError:
+    SUMMARY_MIN_CHARS = 300
+
+
+def _short_summary(source: str, title: str, url: str, content: str) -> dict:
+    """LLM-free summary for short content. Same shape as the Groq path."""
+    return {
+        "summary": content[:500] or f"{source}: {title or url[:100]}",
+        "tags": [source],
+        "type": "post" if source == "x" else ("email" if source == "email" else "unknown"),
+        "importance": 0.5,
+    }
+
 
 def apply_groq_key(key: str) -> None:
     """Activate a Groq key at runtime and persist it to backend/.env."""
@@ -249,8 +267,13 @@ def store_content(req: StoreRequest):
     
     source = _detect_source(req.url, req.title, content)
     memory_id = _generate_memory_id(source)
-    
-    summary_data = _generate_summary_with_groq(req.url, req.title, content, source)
+
+    if 0 < SUMMARY_MIN_CHARS and len(content) <= SUMMARY_MIN_CHARS:
+        summary_data = _short_summary(source, req.title, req.url, content)
+        summary_skipped = True
+    else:
+        summary_data = _generate_summary_with_groq(req.url, req.title, content, source)
+        summary_skipped = False
     
     raw_data = {
         "url": req.url,
@@ -324,7 +347,8 @@ def store_content(req: StoreRequest):
         "summary": memory["summary"],
         "tags": memory["tags"],
         "indexed": indexed,
-        "graph_indexed": graph_indexed
+        "graph_indexed": graph_indexed,
+        "summary_skipped": summary_skipped,
     }
 
 
