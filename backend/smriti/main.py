@@ -12,9 +12,9 @@ from pydantic import BaseModel
 from dotenv import load_dotenv
 from groq import Groq
 
-from smriti.paths import backend_dir
+from smriti.paths import backend_dir, config_path
 BASE_DIR = backend_dir()
-CONFIG_PATH = BASE_DIR / "config.json"
+CONFIG_PATH = config_path()
 
 load_dotenv(BASE_DIR / ".env")
 
@@ -613,10 +613,12 @@ def embedding_config(req: EmbeddingConfigRequest):
             err_msg = "Invalid Gemini API key. Please get a valid API key from https://aistudio.google.com/apikey (Note: Groq keys starting with gsk_ do not work for Gemini embeddings)."
         raise HTTPException(status_code=400, detail=f"Validation failed: {err_msg}")
     
-    # Update config.json
-    config_path = BASE_DIR / "config.json"
+    # Update config.json — frozen: exe-side override (found first on next
+    # read); dev: backend/config.json. Never write into _internal/.
+    from smriti.paths import config_path as _resolve_config_path
+    cfg_file = _resolve_config_path()
     try:
-        text = config_path.read_text(encoding="utf-8")
+        text = cfg_file.read_text(encoding="utf-8")
         config = json.loads(text)
     except Exception:
         config = {}
@@ -627,7 +629,7 @@ def embedding_config(req: EmbeddingConfigRequest):
         "dimension": info.dimension,
         "semantic_search_enabled": provider_id != "none",
     }
-    config_path.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
+    cfg_file.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
 
     # Save API key/URL to .env
     env_path = BASE_DIR / ".env"

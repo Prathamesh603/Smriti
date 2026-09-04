@@ -8,7 +8,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 from fastmcp import FastMCP
 
-from smriti.paths import backend_dir as _backend_dir
+from smriti.paths import backend_dir as _backend_dir, config_path as _config_path
 load_dotenv(_backend_dir() / ".env")
 
 mcp = FastMCP("smriti")
@@ -17,7 +17,7 @@ from smriti.database import Database
 
 from smriti.paths import backend_dir
 BASE_DIR = backend_dir()
-CONFIG_PATH = BASE_DIR / "config.json"
+CONFIG_PATH = _config_path()
 
 db = Database()
 

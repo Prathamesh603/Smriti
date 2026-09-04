@@ -75,7 +75,7 @@ a = Analysis(
     ["run_backend.py"],
     pathex=[SPECPATH],
     binaries=[],
-    datas=[("config.json", ".")],  # paths.py expects config.json beside the exe
+    datas=[("config.json", ".")],  # onedir: lands in _internal/, found via paths.config_path()
     hiddenimports=hiddenimports,
     hookspath=[],
     runtime_hooks=[],

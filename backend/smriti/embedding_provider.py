@@ -418,20 +418,18 @@ class LocalProvider(EmbeddingProvider):
 # Provider factory
 # ---------------------------------------------------------------------------
 
-_PROVIDER_CONFIG_PATH = None
-
 # Cached provider instance — see get_provider(). Module-level so both the
 # HTTP API and the MCP stdio server reuse the loaded model within a process.
 _PROVIDER_CACHE: Dict[str, Any] = {}
 
 
 def _load_provider_config() -> Dict[str, Any]:
-    """Load embedding config from backend/config.json."""
-    global _PROVIDER_CONFIG_PATH
-    if _PROVIDER_CONFIG_PATH is None:
-        _PROVIDER_CONFIG_PATH = backend_dir() / "config.json"
+    """Load embedding config. Resolved on every call (cheap JSON read) so a
+    runtime provider switch via /api/embedding/config takes effect without
+    a restart — the write location differs from the bundled default."""
+    from smriti.paths import config_path
     try:
-        text = _PROVIDER_CONFIG_PATH.read_text(encoding="utf-8")
+        text = config_path().read_text(encoding="utf-8")
         return json.loads(text)
     except Exception:
         return {}

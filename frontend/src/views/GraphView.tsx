@@ -110,6 +110,8 @@ export const GraphView: React.FC<{ onSelectMemory?: (id: string) => void }> = ({
   // mirrors the zoom percentage for the readout label.
   const transformRef = useRef({ x: 0, y: 0, k: 1 });
   const labelRafRef = useRef(0);
+  const discoveredNodesRef = useRef<Map<string, GraphNode>>(new Map());
+  const discoveredEdgesRef = useRef<Map<string, Fact>>(new Map());
   const [zoomPct, setZoomPct] = useState(100);
   const [isPanning, setIsPanning] = useState(false);
   const [legendOpen, setLegendOpen] = useState(false);
@@ -393,7 +395,49 @@ export const GraphView: React.FC<{ onSelectMemory?: (id: string) => void }> = ({
     try {
       const res = await fetch(`${API}/api/graph/facts/${encodeURIComponent(node.name.toLowerCase())}`);
       const data = await res.json();
-      setFacts(data.facts || []);
+      const factsData: Fact[] = data.facts || [];
+      setFacts(factsData);
+
+      // Add missing nodes from facts to the graph so edges render
+      const existingNames = new Set(simNodes.map(n => n.name));
+      const newNodes: SimNode[] = [];
+      factsData.forEach((f: Fact) => {
+        // Persist discovered nodes
+        if (!discoveredNodesRef.current.has(f.src)) {
+          discoveredNodesRef.current.set(f.src, { id: Date.now() + Math.random() * 10000 | 0, name: f.src, type: 'concept', episode_count: 1, degree: 1 });
+        }
+        if (!discoveredNodesRef.current.has(f.dst)) {
+          discoveredNodesRef.current.set(f.dst, { id: Date.now() + Math.random() * 10000 | 0, name: f.dst, type: 'concept', episode_count: 1, degree: 1 });
+        }
+        // Persist discovered edges
+        const edgeKey = f.src.toLowerCase() + '|||' + f.dst.toLowerCase() + '|||' + f.relation;
+        if (!discoveredEdgesRef.current.has(edgeKey)) {
+          discoveredEdgesRef.current.set(edgeKey, f);
+        }
+        if (!existingNames.has(f.src)) {
+          existingNames.add(f.src);
+          const nd = discoveredNodesRef.current.get(f.src)!;
+          const jx = 450 + 260 * Math.cos(Math.random() * Math.PI * 2);
+          const jy = 320 + 220 * Math.sin(Math.random() * Math.PI * 2);
+          newNodes.push({ ...nd, x: jx, y: jy, vx: 0, vy: 0 });
+        }
+        if (!existingNames.has(f.dst)) {
+          existingNames.add(f.dst);
+          const nd = discoveredNodesRef.current.get(f.dst)!;
+          const jx = 450 + 260 * Math.cos(Math.random() * Math.PI * 2);
+          const jy = 320 + 220 * Math.sin(Math.random() * Math.PI * 2);
+          newNodes.push({ ...nd, x: jx, y: jy, vx: 0, vy: 0 });
+        }
+      });
+      if (newNodes.length > 0) {
+        const map = new Map(simRef.current);
+        newNodes.forEach(n => {
+          map.set(n.id, { ...n, vx: 0, vy: 0 });
+        });
+        simRef.current = map;
+        alphaRef.current = Math.max(alphaRef.current, 0.6);
+        ensureRunning();
+      }
     } catch {
       setFacts([]);
     }
@@ -418,6 +462,16 @@ export const GraphView: React.FC<{ onSelectMemory?: (id: string) => void }> = ({
       return s && d ? { ...e, s, d } : null;
     })
     .filter(Boolean) as (GraphEdge & { s: SimNode; d: SimNode })[];
+
+  // Add fact-based edges from discovered edges (persisted across clicks)
+  const factEdges = [...discoveredEdgesRef.current.values()].map(f => {
+    const s = posByName.get(f.src);
+    const d = posByName.get(f.dst);
+    if (!s || !d) return null;
+    return { ...f, s, d } as GraphEdge & { s: SimNode; d: SimNode };
+  }).filter((e): e is GraphEdge & { s: SimNode; d: SimNode } => e !== null);
+
+  const allResolvedEdges = [...resolvedEdges, ...factEdges];
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', width: '100%' }}>
@@ -484,7 +538,7 @@ export const GraphView: React.FC<{ onSelectMemory?: (id: string) => void }> = ({
           >
             <g ref={gRef}>
               {/* edges */}
-              {resolvedEdges.map((e, i) => {
+              {allResolvedEdges.map((e, i) => {
                 const superseded = !!e.valid_to;
                 const highlighted =
                   hovered && (hovered.name === e.src || hovered.name === e.dst) ||
@@ -509,14 +563,14 @@ export const GraphView: React.FC<{ onSelectMemory?: (id: string) => void }> = ({
                       el.setAttribute('y2', String(e.d.y));
                       lineElsRef.current.set(key, el);
                     }}
-                    stroke={highlighted ? 'var(--accent-strong)' : superseded ? 'color-mix(in srgb, var(--danger) 30%, transparent)' : 'var(--border-hover)'}
-                    strokeWidth={highlighted ? 1.8 : 1}
+                    stroke={highlighted ? 'var(--accent-strong)' : superseded ? 'color-mix(in srgb, var(--danger) 40%, transparent)' : 'rgba(148, 163, 184, 0.5)'}
+                    strokeWidth={highlighted ? 2 : 1.5}
                     strokeDasharray={superseded ? '4 4' : undefined}
                   />
                 );
               })}
               {/* relation labels shown on hover/search */}
-              {hovered && resolvedEdges.filter((e) =>
+              {hovered && allResolvedEdges.filter((e) =>
                 hovered.name === e.src || hovered.name === e.dst ||
                 (selected && (selected.name === e.src || selected.name === e.dst))
               ).map((e, i) => (
