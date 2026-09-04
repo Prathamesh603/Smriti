@@ -1,13 +1,15 @@
 """Smriti MCP server - local memory for AI agents using FastMCP."""
 import json
 import os
+import sys
 import uuid
 from datetime import datetime
 from pathlib import Path
 from dotenv import load_dotenv
 from fastmcp import FastMCP
 
-load_dotenv()
+from smriti.paths import backend_dir as _backend_dir
+load_dotenv(_backend_dir() / ".env")
 
 mcp = FastMCP("smriti")
 
@@ -360,7 +362,7 @@ def memory_add(
         try:
             from smriti.chunker import chunk_text
             from smriti.rag_store import RAGStore
-            
+
             # Chunk content and embed each chunk in ChromaDB
             chunks = chunk_text(content, chunk_size=800, chunk_overlap=200)
             rag = RAGStore()
@@ -368,6 +370,11 @@ def memory_add(
         except Exception as exc:
             import sys
             print(f"[smriti] chunk indexing failed for {memory_id}: {exc}", file=sys.stderr)
+        try:
+            from smriti.faiss_manager import FAISSManager
+            FAISSManager().add_embedding(memory_id, f"{memory['title']} {memory['summary']} {content[:2000]}")
+        except Exception:
+            pass
     
     return response({"id": memory_id, "status": "stored", "source": source, "tags": tags})
 
@@ -387,6 +394,16 @@ def memory_delete(id: str) -> str:
             from smriti.rag_store import RAGStore
             rag = RAGStore()
             rag.remove_by_memory(id)
+        except Exception:
+            pass
+        try:
+            from smriti.faiss_manager import FAISSManager
+            FAISSManager().remove(id)
+        except Exception:
+            pass
+        try:
+            from smriti.faiss_chunk_manager import FAISSChunkManager
+            FAISSChunkManager().remove_by_memory(id)
         except Exception:
             pass
     

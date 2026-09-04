@@ -340,9 +340,10 @@ class OllamaProvider(EmbeddingProvider):
     @staticmethod
     def pull_model(model: str = "nomic-embed-text", url: Optional[str] = None) -> str:
         """Pull a model via Ollama's API. Returns status message."""
+        base = (url or OllamaProvider.DEFAULT_URL).rstrip("/")
         payload = json.dumps({"model": model}).encode()
         req = urllib.request.Request(
-            f"{url}/api/pull",
+            f"{base}/api/pull",
             data=payload,
             headers={"Content-Type": "application/json"},
             method="POST",
@@ -362,6 +363,9 @@ class LocalProvider(EmbeddingProvider):
     """sentence_transformers with all-MiniLM-L6-v2."""
 
     MODEL_NAME = "all-MiniLM-L6-v2"
+    # Shared across instances so direct create_provider() calls (status page,
+    # validation) don't reload weights when get_provider() cache is bypassed.
+    _shared_models: Dict[str, Any] = {}
 
     def __init__(self, model_name: str = MODEL_NAME):
         self.model_name = model_name
@@ -375,9 +379,14 @@ class LocalProvider(EmbeddingProvider):
     def _ensure_model(self):
         if self._model is not None:
             return
+        cached = LocalProvider._shared_models.get(self.model_name)
+        if cached is not None:
+            self._model = cached
+            return
         try:
             from sentence_transformers import SentenceTransformer
             self._model = SentenceTransformer(self.model_name)
+            LocalProvider._shared_models[self.model_name] = self._model
         except ImportError as e:
             self._import_error = str(e)
             raise RuntimeError(
@@ -410,6 +419,10 @@ class LocalProvider(EmbeddingProvider):
 # ---------------------------------------------------------------------------
 
 _PROVIDER_CONFIG_PATH = None
+
+# Cached provider instance — see get_provider(). Module-level so both the
+# HTTP API and the MCP stdio server reuse the loaded model within a process.
+_PROVIDER_CACHE: Dict[str, Any] = {}
 
 
 def _load_provider_config() -> Dict[str, Any]:
@@ -520,8 +533,37 @@ def create_provider(provider_name: Optional[str] = None, api_key: Optional[str] 
 
 
 def get_provider() -> EmbeddingProvider:
-    """Get (or create) the singleton provider instance."""
-    return create_provider()
+    """Get the cached provider instance.
+
+    Desktop-critical: ``LocalProvider`` loads a ~90MB transformer on first
+    ``embed``. Without caching every ``/api/search`` re-materialized all 103
+    weight tensors (see log spam ``Loading weights: 100%``). Cache by
+    (provider, api_key fingerprint, api_url) and reuse the loaded model.
+    Call :func:`clear_provider_cache` after ``/api/embedding/config``.
+    """
+    provider_name = _get_provider_name()
+    try:
+        api_key = _get_provider_api_key(provider_name)
+    except Exception:
+        api_key = None
+    try:
+        api_url = _get_provider_url(provider_name)
+    except Exception:
+        api_url = None
+    key = (provider_name, (api_key or "")[-8:], api_url or "")
+    cached_key = _PROVIDER_CACHE.get("key")
+    if cached_key == key and _PROVIDER_CACHE.get("instance") is not None:
+        return _PROVIDER_CACHE["instance"]
+    instance = create_provider(provider_name, api_key=api_key, api_url=api_url)
+    _PROVIDER_CACHE["key"] = key
+    _PROVIDER_CACHE["instance"] = instance
+    return instance
+
+
+def clear_provider_cache() -> None:
+    """Drop the cached provider so a config switch takes effect immediately."""
+    _PROVIDER_CACHE.pop("key", None)
+    _PROVIDER_CACHE.pop("instance", None)
 
 
 def get_available_providers() -> List[ProviderInfo]:

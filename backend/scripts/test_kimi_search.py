@@ -1,6 +1,8 @@
 """Test memory search for 'kimi k3 llm' query with time filters."""
 import sys
-sys.path.insert(0, "D:/Projects/smriti/backend")
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from smriti.database import Database
 

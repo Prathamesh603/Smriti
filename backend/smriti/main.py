@@ -1,5 +1,6 @@
 """Smriti - Unified Backend with Groq Summary"""
 import os
+import sys
 import uuid
 import json
 from pathlib import Path
@@ -291,10 +292,17 @@ def store_content(req: StoreRequest):
 
             chunks = chunk_text(content, chunk_size=800, chunk_overlap=200)
             rag = RAGStore()
-            rag.add_chunks(memory_id, source, chunks)
-            indexed = True
+            added = rag.add_chunks(memory_id, source, chunks)
+            indexed = added > 0
         except Exception as exc:
-            print(f"Embedding skipped for {memory_id}: {exc}")
+            print(f"Embedding skipped for {memory_id}: {exc}", file=sys.stderr)
+        # Legacy memory-level FAISS kept in sync best-effort so older
+        # hybrid search keeps working until backfill/re-embed completes.
+        try:
+            from smriti.faiss_manager import FAISSManager
+            FAISSManager().add_embedding(memory_id, f"{memory.get('title', '')} {memory.get('summary', '')} {content[:2000]}")
+        except Exception as exc:
+            print(f"FAISS index skipped for {memory_id}: {exc}", file=sys.stderr)
 
     # Temporal entity-graph: extract entities/triples so memories become
     # associative. Best-effort; a failure here never loses the raw memory.
@@ -307,7 +315,7 @@ def store_content(req: StoreRequest):
         stats = MemoryGraph(db).ingest(memory_id, timestamp, kg)
         graph_indexed = stats["entities"] > 0
     except Exception as exc:
-        print(f"Graph extraction skipped for {memory_id}: {exc}")
+        print(f"Graph extraction skipped for {memory_id}: {exc}", file=sys.stderr)
 
     return {
         "id": memory_id,
@@ -322,9 +330,67 @@ def store_content(req: StoreRequest):
 
 @app.post("/api/search")
 def search_memories(req: SearchRequest):
+    """Hybrid search: Chroma chunk semantics (primary) + FTS keyword.
+
+    Never 500s on embedding failure — degrades to keyword and reports the
+    actual mode so the Tauri UI can show it. This mirrors the MCP
+    memory_search ranking (reciprocal-rank fusion) so desktop and agents
+    see consistent results.
+    """
+    import traceback
     from smriti.database import Database
     db = Database()
     if os.getenv("SMRITI_SEMANTIC_SEARCH", "0") == "1":
+        # 1) Chunk-level RAG fusion (primary since store writes Chroma).
+        try:
+            from smriti.rag_store import RAGStore
+            rag = RAGStore()
+            chunk_hits = rag.search(req.query, top_k=max(req.top_k * 2, 10)) if rag.collection is not None else []
+            keyword_results = db.search_memories(
+                req.query, req.source, req.time_filter, req.top_k * 2,
+                req.start_time, req.end_time, req.tags,
+            )
+            if chunk_hits:
+                kw_ranked = {m["id"]: 1.0 / (1.0 + i) for i, m in enumerate(keyword_results)}
+                sem_ranked: dict = {}
+                for i, (_cid, _dist, meta) in enumerate(chunk_hits):
+                    sem_ranked.setdefault(meta.get("memory_id"), 1.0 / (1.0 + i))
+                scored = {
+                    mid: kw_ranked.get(mid, 0.0) * 0.5 + sem_ranked.get(mid, 0.0) * 0.5
+                    for mid in set(kw_ranked) | set(sem_ranked)
+                }
+                ranked_ids = sorted(scored, key=scored.get, reverse=True)[: req.top_k * 2]
+                by_id = {m["id"]: m for m in db.get_memories_by_ids(ranked_ids)}
+                # Respect source/time/tag filters when they are set (keyword
+                # results already carry them; semantic ids need re-check).
+                if req.source != "all" or req.time_filter != "all" or req.start_time or req.end_time or req.tags:
+                    allowed = {
+                        m["id"] for m in db.list_memories(
+                            source=req.source, time_filter=req.time_filter, tags=req.tags,
+                            limit=10000, start_time=req.start_time, end_time=req.end_time,
+                        )
+                    }
+                else:
+                    allowed = None
+                results = []
+                for mid in sorted(scored, key=scored.get, reverse=True):
+                    m = by_id.get(mid)
+                    if not m:
+                        continue
+                    if allowed is not None and mid not in allowed:
+                        continue
+                    results.append(m)
+                    if len(results) >= req.top_k:
+                        break
+                try:
+                    db.touch_memories([m["id"] for m in results])
+                except Exception:
+                    pass
+                return {"results": [_memory_preview(m) for m in results], "count": len(results), "search_mode": "hybrid_rag"}
+        except Exception as exc:
+            print(f"RAG search unavailable, trying FAISS: {exc}", file=sys.stderr)
+            traceback.print_exc()
+        # 2) Legacy memory-level FAISS hybrid.
         try:
             from smriti.faiss_manager import FAISSManager
             from smriti.hybrid_search import HybridSearch
@@ -332,21 +398,20 @@ def search_memories(req: SearchRequest):
                 req.query, req.source, req.time_filter, req.top_k,
                 req.start_time, req.end_time, req.tags
             )
-            search_mode = "hybrid"
+            return {"results": [_memory_preview(m) for m in results], "count": len(results), "search_mode": "hybrid_faiss"}
         except Exception as exc:
-            print(f"Semantic search unavailable; using keyword search: {exc}")
+            print(f"Semantic search unavailable; using keyword search: {exc}", file=sys.stderr)
+            traceback.print_exc()
             results = db.search_memories(
                 req.query, req.source, req.time_filter, req.top_k,
                 req.start_time, req.end_time, req.tags
             )
-            search_mode = "keyword"
-    else:
-        results = db.search_memories(
-            req.query, req.source, req.time_filter, req.top_k,
-            req.start_time, req.end_time, req.tags
-        )
-        search_mode = "keyword"
-    return {"results": [_memory_preview(item) for item in results], "count": len(results), "search_mode": search_mode}
+            return {"results": [_memory_preview(m) for m in results], "count": len(results), "search_mode": "keyword"}
+    results = db.search_memories(
+        req.query, req.source, req.time_filter, req.top_k,
+        req.start_time, req.end_time, req.tags
+    )
+    return {"results": [_memory_preview(item) for item in results], "count": len(results), "search_mode": "keyword"}
 
 
 @app.post("/api/list")
@@ -379,14 +444,23 @@ def delete_memory(memory_id: str):
     if not db.delete_memory(memory_id):
         raise HTTPException(status_code=404, detail="Memory not found")
     
-    # FAISS cleanup is best-effort — don't crash if semantic search is disabled
+    # Vector cleanup is best-effort across both stores — never fail the delete.
     try:
-        from smriti.faiss_manager import FAISSManager
-        faiss = FAISSManager()
-        faiss.remove(memory_id)
+        from smriti.rag_store import RAGStore
+        RAGStore().remove_by_memory(memory_id)
     except Exception:
         pass
-    
+    try:
+        from smriti.faiss_manager import FAISSManager
+        FAISSManager().remove(memory_id)
+    except Exception:
+        pass
+    try:
+        from smriti.faiss_chunk_manager import FAISSChunkManager
+        FAISSChunkManager().remove_by_memory(memory_id)
+    except Exception:
+        pass
+
     return {"status": "deleted"}
 
 
@@ -548,39 +622,54 @@ def embedding_config(req: EmbeddingConfigRequest):
         config = {}
     
     config["embedding"] = {
-        "provider": req.provider,
+        "provider": provider_id,
         "model": info.name.lower().replace(" ", "-").replace("(", "").replace(")", ""),
         "dimension": info.dimension,
-        "semantic_search_enabled": True,
+        "semantic_search_enabled": provider_id != "none",
     }
     config_path.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
-    
+
     # Save API key/URL to .env
     env_path = BASE_DIR / ".env"
     lines = []
     if env_path.exists():
         lines = [
             l for l in env_path.read_text(encoding="utf-8").splitlines()
-            if not l.strip().startswith(f"{req.provider.upper()}_EMBEDDING_")
+            if not l.strip().startswith(f"{provider_id.upper()}_EMBEDDING_")
         ]
-    
+
     if req.api_key:
-        lines.append(f"{req.provider.upper()}_EMBEDDING_API_KEY={req.api_key}")
+        lines.append(f"{provider_id.upper()}_EMBEDDING_API_KEY={req.api_key}")
+        os.environ[f"{provider_id.upper()}_EMBEDDING_API_KEY"] = req.api_key
     if req.api_url:
-        lines.append(f"{req.provider.upper()}_EMBEDDING_URL={req.api_url}")
-    
+        lines.append(f"{provider_id.upper()}_EMBEDDING_URL={req.api_url}")
+        os.environ[f"{provider_id.upper()}_EMBEDDING_URL"] = req.api_url
+
     env_path.write_text("\n".join(lines) + "\n" if lines else "", encoding="utf-8")
-    
+
     # Update SMRITI_SEMANTIC_SEARCH env var so MCP tools pick up the change
     # without restarting the backend
-    if req.provider == "none":
+    if provider_id == "none":
         os.environ["SMRITI_SEMANTIC_SEARCH"] = "0"
     else:
         os.environ["SMRITI_SEMANTIC_SEARCH"] = "1"
-    
+
+    # Drop cached provider/model + stale Chroma collection handle so the next
+    # search uses the new provider immediately (no restart, no reload storm).
+    try:
+        from smriti.embedding_provider import clear_provider_cache
+        clear_provider_cache()
+    except Exception:
+        pass
+    try:
+        from smriti.rag_store import RAGStore
+        RAGStore.reset_instance()
+    except Exception:
+        pass
+
     return {
         "ok": True,
-        "provider": req.provider,
+        "provider": provider_id,
         "model": info.name,
         "dimension": info.dimension,
     }

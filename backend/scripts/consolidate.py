@@ -15,12 +15,17 @@ import os
 import sys
 import uuid
 from datetime import datetime, timedelta
+from pathlib import Path
 
-sys.path.insert(0, ".")
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from dotenv import load_dotenv
 
-load_dotenv()
+try:
+    from smriti.paths import backend_dir
+    load_dotenv(backend_dir() / ".env")
+except Exception:
+    load_dotenv()
 
 from smriti.database import Database
 

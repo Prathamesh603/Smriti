@@ -46,7 +46,8 @@ def mcp_entry() -> Dict[str, Any]:
 
 AGENTS: List[Dict[str, Any]] = [
     {"id": "claude-desktop", "name": "Claude Desktop", "key": "mcpServers",
-     "path": APPDATA / "Claude" / "claude_desktop_config.json"},
+     "path": APPDATA / "Claude" / "claude_desktop_config.json",
+     "alt_path": HOME / "AppData" / "Local" / "Packages" / "Claude_pzs8sxrjxfjjc" / "LocalCache" / "Roaming" / "Claude" / "claude_desktop_config.json"},
     {"id": "claude-code", "name": "Claude Code", "key": "mcpServers",
      "path": HOME / ".claude.json"},
     {"id": "cursor", "name": "Cursor", "key": "mcpServers",
@@ -87,17 +88,19 @@ def list_agents() -> List[Dict[str, Any]]:
     result = []
     for agent in AGENTS:
         path: Path = agent["path"]
-        installed = path.exists() or path.parent.exists()
+        alt_path: Path = agent.get("alt_path")
+        installed = path.exists() or (alt_path and alt_path.exists()) or path.parent.exists()
         configured = False
-        if path.exists():
+        check_path = alt_path if (alt_path and alt_path.exists()) else path
+        if check_path.exists():
             try:
-                configured = "smriti" in (_load_config(path).get(agent["key"]) or {})
+                configured = "smriti" in (_load_config(check_path).get(agent["key"]) or {})
             except Exception:
                 configured = False
         result.append({
             "id": agent["id"],
             "name": agent["name"],
-            "config_path": str(path),
+            "config_path": str(check_path),
             "installed": installed,
             "configured": configured,
             "entry": entry if installed else None,
@@ -117,23 +120,25 @@ def configure_agents(ids: List[str]) -> List[Dict[str, Any]]:
         if agent["id"] not in ids:
             continue
         path: Path = agent["path"]
+        alt_path: Path = agent.get("alt_path")
+        write_path = alt_path if (alt_path and alt_path.exists()) else path
         try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            data = _load_config(path)
+            write_path.parent.mkdir(parents=True, exist_ok=True)
+            data = _load_config(write_path)
             servers = data.get(agent["key"])
             if not isinstance(servers, dict):
                 servers = {}
             already = "smriti" in servers
-            if not already and path.exists():
+            if not already and write_path.exists():
                 stamp = datetime.now().strftime("%Y%m%d")
-                backup = path.with_suffix(path.suffix + f".smriti-backup-{stamp}")
+                backup = write_path.with_suffix(write_path.suffix + f".smriti-backup-{stamp}")
                 if not backup.exists():
-                    shutil.copy2(path, backup)
+                    shutil.copy2(write_path, backup)
             servers["smriti"] = entry
             data[agent["key"]] = servers
-            path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+            write_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
             results.append({"id": agent["id"], "name": agent["name"],
-                            "ok": True, "already": already, "path": str(path)})
+                            "ok": True, "already": already, "path": str(write_path)})
         except Exception as exc:
             results.append({"id": agent["id"], "name": agent["name"],
                             "ok": False, "error": str(exc), "path": str(path)})
@@ -202,7 +207,11 @@ def get_setup_status() -> Dict[str, Any]:
     try:
         from smriti.embedding_provider import _load_provider_config
         emb_config = _load_provider_config()
-        has_embedding = bool(emb_config.get("embedding", {}).get("provider") and emb_config["embedding"]["provider"] not in ("none", "skip", "gemini"))
+        provider = (emb_config.get("embedding", {}).get("provider") or "none").lower()
+        # Portable: any explicit provider counts (gemini included when a key
+        # is configured — _get_provider_name() already coerces keyless
+        # gemini to "none"). Never tie setup completion to a hardcoded host.
+        has_embedding = provider not in ("none", "skip", "")
     except Exception:
         pass
 

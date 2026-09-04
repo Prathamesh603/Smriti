@@ -1,73 +1,107 @@
 """ChromaDB-based chunk storage for RAG retrieval.
 
-Replaces the custom FAISS manager with ChromaDB which handles:
-- Vector storage and indexing
-- Metadata filtering (memory_id, source)
-- Similarity search
-- Persistence
+Primary semantic store. Desktop-robustness fixes:
 
-Embeddings are computed using the configured embedding provider.
+- paths resolved lazily via data_dir() (frozen exe vs dev checkout)
+- provider-aware collections: switching embedding provider/dim creates a
+  separate collection instead of crashing on dimension mismatch; the legacy
+  ``smriti_chunks`` collection is kept for local/384 back-compat
+- upsert (not add) so re-indexing a memory never throws on duplicate ids
+- no silent fallback to ephemeral storage — a persistent failure is logged
+  and surfaced as unavailable so keyword search takes over explicitly
+- singleton resets when the provider changes (config switch at runtime)
 """
-import json
 import os
+import sys
 from pathlib import Path
 from typing import List, Dict, Optional, Tuple
 
 from smriti.paths import data_dir
-BASE_DIR = data_dir()
-CHROMA_PATH = str(BASE_DIR / "chroma_rag")
+
+
+def _chroma_path() -> str:
+    p = data_dir() / "chroma_rag"
+    p.mkdir(parents=True, exist_ok=True)
+    return str(p)
+
+
+def _collection_name() -> str:
+    """Collection for the active provider without loading heavy models."""
+    try:
+        from smriti.embedding_provider import _load_provider_config, get_provider_by_id
+        cfg = _load_provider_config().get("embedding", {})
+        provider = str(cfg.get("provider", "local") or "local").lower()
+        info = get_provider_by_id(provider)
+        dim = int(info.dimension) if info else int(cfg.get("dimension", 384) or 384)
+    except Exception:
+        provider, dim = "local", 384
+    if provider == "local" and dim == 384:
+        return "smriti_chunks"  # back-compat with existing installs
+    safe = "".join(c if c.isalnum() else "_" for c in provider) or "none"
+    return f"smriti_chunks_{safe}_{dim}"
 
 
 class RAGStore:
     """Stores chunk-level embeddings in ChromaDB for RAG retrieval.
-    
+
     Each chunk is a document with metadata (memory_id, source, chunk_index).
     ChromaDB handles the vector index, filtering, and search.
-    Embeddings are computed by our local SentenceTransformer model.
+    Embeddings are computed by the configured embedding provider.
     """
-    
+
     _instance = None
-    
+    _key: Optional[str] = None
+
     def __new__(cls):
         if cls._instance is None:
             cls._instance = super().__new__(cls)
         return cls._instance
-    
+
     def __init__(self):
-        # Only initialize if collection attribute doesn't exist yet
-        if hasattr(self, "collection"):
+        key = _collection_name()
+        # Re-init when the provider/dim changed at runtime via settings UI.
+        if getattr(self, "collection", None) is not None and self._key == key:
             return
 
+        self._key = key
         self.dimension = 384
-        self.collection_name = "smriti_chunks"
+        self.collection_name = key
         self.client = None
         self.collection = None
-        
-        # Ensure ChromaDB data directory exists
-        os.makedirs(CHROMA_PATH, exist_ok=True)
-        
+        self._unavailable_reason: Optional[str] = None
+
+        try:
+            dim_part = key.rsplit("_", 1)[-1]
+            self.dimension = int(dim_part) if dim_part.isdigit() else 384
+        except Exception:
+            pass
+
+        chroma_path = _chroma_path()
         try:
             import chromadb
             try:
-                self.client = chromadb.PersistentClient(path=CHROMA_PATH)
+                self.client = chromadb.PersistentClient(path=chroma_path)
                 self.collection = self.client.get_or_create_collection(
                     name=self.collection_name,
-                    metadata={
-                        "hnsw:space": "cosine",
-                    }
+                    metadata={"hnsw:space": "cosine"},
                 )
-            except Exception:
-                self.client = chromadb.Client()
-                self.collection = self.client.get_or_create_collection(
-                    name=self.collection_name,
-                    metadata={
-                        "hnsw:space": "cosine",
-                    }
-                )
-        except Exception:
+            except Exception as exc:
+                self._unavailable_reason = f"persistent Chroma unavailable at {chroma_path}: {exc}"
+                print(f"[smriti] {self._unavailable_reason}; semantic search disabled", file=sys.stderr)
+                self.client = None
+                self.collection = None
+        except Exception as exc:
+            self._unavailable_reason = f"chromadb import failed: {exc}"
+            print(f"[smriti] {self._unavailable_reason}; semantic search disabled", file=sys.stderr)
             self.client = None
             self.collection = None
-    
+
+    @classmethod
+    def reset_instance(cls):
+        """Forget the singleton (tests / provider switch)."""
+        cls._instance = None
+        cls._key = None
+
     def _embed(self, texts: List[str]) -> List[List[float]]:
         """Embed a list of texts using the configured embedding provider."""
         from smriti.embedding_provider import get_provider
@@ -76,22 +110,22 @@ class RAGStore:
 
     def add_chunks(self, memory_id: str, source: str, chunks: List[Dict]) -> int:
         """Add multiple chunks for a single memory.
-        
+
         Args:
             memory_id: The memory these chunks belong to
             source: The source of the memory (chatgpt, claude, etc.)
             chunks: List of chunk dicts with 'text' key
-            
+
         Returns:
             Number of chunks added
         """
-        if not chunks or not self.collection:
+        if not chunks or self.collection is None:
             return 0
-        
+
         ids = []
         texts = []
         metadatas = []
-        
+
         for chunk in chunks:
             chunk_id = f"{memory_id}:chunk:{chunk['chunk_index']}"
             ids.append(chunk_id)
@@ -103,22 +137,34 @@ class RAGStore:
                 "start_pos": chunk.get("start_pos", 0),
                 "end_pos": chunk.get("end_pos", 0),
             })
-        
-        # Compute embeddings locally — no network calls
-        embeddings = self._embed(texts)
+
+        try:
+            embeddings = self._embed(texts)
+        except Exception as exc:
+            print(f"[smriti] embedding failed for {memory_id}: {exc}", file=sys.stderr)
+            return 0
         if not embeddings or not embeddings[0] or len(embeddings[0]) == 0:
             # Embedding provider is disabled or returned empty vectors
             return 0
-        
-        self.collection.add(
-            ids=ids,
-            embeddings=embeddings,
-            documents=texts,   # store original text so we can retrieve it directly
-            metadatas=metadatas,
-        )
-        
+
+        try:
+            if hasattr(self.collection, "upsert"):
+                self.collection.upsert(ids=ids, embeddings=embeddings, documents=texts, metadatas=metadatas)
+            else:  # pragma: no cover — very old chromadb
+                try:
+                    self.collection.delete(ids=ids)
+                except Exception:
+                    pass
+                self.collection.add(ids=ids, embeddings=embeddings, documents=texts, metadatas=metadatas)
+        except Exception as exc:
+            # Dimension mismatch means the collection belongs to another
+            # provider (should not happen with provider-aware names, but a
+            # user may have copied data dirs). Log, don't crash the store.
+            print(f"[smriti] chroma upsert failed for {memory_id}: {exc}", file=sys.stderr)
+            return 0
+
         return len(chunks)
-    
+
     def search(
         self,
         query: str,
@@ -127,74 +173,106 @@ class RAGStore:
         source: Optional[str] = None,
     ) -> List[Tuple[str, float, Dict]]:
         """Search chunks by query.
-        
+
         Args:
             query: Search query
             top_k: Number of results
             memory_ids: Optional filter to specific memory IDs
             source: Optional filter to specific source
-            
+
         Returns:
             List of (chunk_id, distance, metadata) tuples where metadata
             includes a 'chunk_text' key with the actual stored chunk text.
         """
-        if not self.collection or self.collection.count() == 0:
+        if self.collection is None or not (query or "").strip() or top_k <= 0:
             return []
-        
+        try:
+            if self.collection.count() == 0:
+                return []
+        except Exception:
+            return []
+
         # Build where filter
         where = {}
         if memory_ids and memory_ids != [""]:
-            where["memory_id"] = {"$in": memory_ids}
+            clean = [m for m in memory_ids if m]
+            if clean:
+                where["memory_id"] = {"$in": clean}
         if source and source != "all":
             where["source"] = source
-        
-        # Embed query locally
-        query_embeddings = self._embed([query])
+
+        try:
+            query_embeddings = self._embed([query])
+        except Exception as exc:
+            print(f"[smriti] query embedding failed: {exc}", file=sys.stderr)
+            return []
         if not query_embeddings or not query_embeddings[0] or len(query_embeddings[0]) == 0:
             return []
         query_embedding = query_embeddings[0]
-        
+
+        try:
+            total = self.collection.count()
+        except Exception:
+            return []
         # ChromaDB returns distance (cosine), lower = more similar
-        results = self.collection.query(
-            query_embeddings=[query_embedding],
-            n_results=min(top_k * 3, self.collection.count()),
-            where=where if where else None,
-            include=["documents", "metadatas", "distances"],
-        )
-        
+        try:
+            results = self.collection.query(
+                query_embeddings=[query_embedding],
+                n_results=min(int(top_k) * 3, total),
+                where=where if where else None,
+                include=["documents", "metadatas", "distances"],
+            )
+        except Exception as exc:
+            print(f"[smriti] chroma query failed: {exc}", file=sys.stderr)
+            return []
+
         output = []
-        for i in range(len(results["ids"][0])):
-            chunk_id = results["ids"][0][i]
-            distance = results["distances"][0][i]
-            metadata = results["metadatas"][0][i]
+        try:
+            ids = results["ids"][0]
+            distances = results["distances"][0]
+            metadatas = results["metadatas"][0]
+            documents = results["documents"][0]
+        except Exception:
+            return []
+        for i in range(len(ids)):
+            chunk_id = ids[i]
+            distance = distances[i]
+            metadata = dict(metadatas[i])
             # Attach the stored chunk text directly so callers don't need to re-chunk
-            metadata = dict(metadata)
-            metadata["chunk_text"] = results["documents"][0][i]
-            
+            metadata["chunk_text"] = documents[i]
+
             output.append((chunk_id, distance, metadata))
-        
+
         return output
-    
+
     def remove_by_memory(self, memory_id: str) -> int:
         """Remove all chunks for a memory.
-        
+
         Returns:
             Number of chunks removed
         """
-        if not self.collection:
+        if self.collection is None:
             return 0
-        results = self.collection.get(
-            where={"memory_id": memory_id},
-            include=["metadatas"]
-        )
-        
-        if not results or not results["ids"]:
+        try:
+            results = self.collection.get(where={"memory_id": memory_id})
+        except Exception as exc:
+            print(f"[smriti] chroma get-for-delete failed: {exc}", file=sys.stderr)
             return 0
-        
-        self.collection.delete(where={"memory_id": memory_id})
+
+        if not results or not results.get("ids"):
+            return 0
+
+        try:
+            self.collection.delete(where={"memory_id": memory_id})
+        except Exception as exc:
+            print(f"[smriti] chroma delete failed: {exc}", file=sys.stderr)
+            return 0
         return len(results["ids"])
-    
+
     def get_total(self) -> int:
-        if not self.collection:
+        if self.collection is None:
             return 0
-        return self.collection.count()
+        try:
+            return int(self.collection.count())
+        except Exception:
+            return 0

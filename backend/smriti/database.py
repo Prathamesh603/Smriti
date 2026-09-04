@@ -53,7 +53,11 @@ class Database:
                 )
             """)
 
-            # Create FTS5 if it doesn't exist, then rebuild to sync data
+            # Create FTS5 if it doesn't exist. Triggers keep it in sync so we
+            # must NOT rebuild on every Database() — the HTTP API and MCP
+            # server instantiate Database per request and Tauri polls
+            # /api/stats every few seconds; a full rebuild each time
+            # blocks the UI and risks SQLITE_BUSY under WAL.
             conn.execute("""
                 CREATE VIRTUAL TABLE IF NOT EXISTS memories_fts USING fts5(
                     title,
@@ -64,12 +68,10 @@ class Database:
                 )
             """)
 
-            # Rebuild FTS5 index from the content table
-            conn.execute("INSERT INTO memories_fts(memories_fts) VALUES('rebuild')")
-
             # Drop existing triggers to avoid conflicts
             conn.execute("DROP TRIGGER IF EXISTS fts_insert")
             conn.execute("DROP TRIGGER IF EXISTS fts_delete")
+            conn.execute("DROP TRIGGER IF EXISTS fts_update")
 
             conn.execute("""
                 CREATE TRIGGER fts_insert AFTER INSERT ON memories
@@ -86,6 +88,32 @@ class Database:
                     VALUES('delete', OLD.rowid, OLD.title, OLD.summary, OLD.raw_data);
                 END
             """)
+
+            conn.execute("""
+                CREATE TRIGGER fts_update AFTER UPDATE OF title, summary, raw_data ON memories
+                BEGIN
+                    INSERT INTO memories_fts(memories_fts, rowid, title, summary, raw_data)
+                    VALUES('delete', OLD.rowid, OLD.title, OLD.summary, OLD.raw_data);
+                    INSERT INTO memories_fts(rowid, title, summary, raw_data)
+                    VALUES (NEW.rowid, NEW.title, NEW.summary, NEW.raw_data);
+                END
+            """)
+
+            # Self-heal only when the index drifted (first run, crash, manual
+            # DB copy). INSERT OR REPLACE fires delete+insert triggers, so the
+            # steady state needs no rebuild.
+            try:
+                mem_count = conn.execute("SELECT COUNT(*) AS c FROM memories").fetchone()["c"]
+                fts_count = conn.execute("SELECT COUNT(*) AS c FROM memories_fts").fetchone()["c"]
+                if fts_count != mem_count:
+                    conn.execute("INSERT INTO memories_fts(memories_fts) VALUES('rebuild')")
+            except Exception:
+                # FTS table may be unreadable after an unclean shutdown;
+                # best-effort rebuild, never fail DB open for this.
+                try:
+                    conn.execute("INSERT INTO memories_fts(memories_fts) VALUES('rebuild')")
+                except Exception:
+                    pass
 
             conn.execute("CREATE INDEX IF NOT EXISTS idx_source ON memories(source)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_timestamp ON memories(timestamp)")

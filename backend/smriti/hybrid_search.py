@@ -1,13 +1,16 @@
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
 from datetime import datetime
 
 from smriti.database import Database
-from smriti.faiss_manager import FAISSManager
-from smriti.embeddings import embed_text
+
+try:
+    from smriti.faiss_manager import FAISSManager
+except Exception:  # pragma: no cover — faiss wheel missing on minimal installs
+    FAISSManager = None  # type: ignore
 
 
 class HybridSearch:
-    def __init__(self, db: Database, faiss: FAISSManager):
+    def __init__(self, db: Database, faiss=None):
         self.db = db
         self.faiss = faiss
         self.keyword_weight = 0.5
@@ -65,7 +68,12 @@ class HybridSearch:
 
     def _semantic_search(self, query: str, source: str, time_filter: str,
                          top_k: int, start_time: str | None, end_time: str | None, tags: List[str] | None) -> Dict[str, float]:
-        faiss_results = self.faiss.search(query, top_k)
+        if self.faiss is None:
+            return {}
+        try:
+            faiss_results = self.faiss.search(query, top_k)
+        except Exception:
+            return {}
 
         if source != "all" or time_filter != "all" or start_time or end_time or tags:
             memories = self.db.list_memories(source=source, time_filter=time_filter, tags=tags,
