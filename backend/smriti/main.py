@@ -720,6 +720,187 @@ def embedding_install_local(req: EmbeddingInstallLocalRequest):
         raise HTTPException(status_code=500, detail=f"Installation failed: {str(e)}")
 
 
+# ── RAG index status + backfill ──────────────────────────────────────────
+
+class BackfillRequest(BaseModel):
+    limit: int = 10000
+    force: bool = False
+
+
+_BACKFILL_STATE: dict = {
+    "running": False,
+    "total": 0,
+    "processed": 0,
+    "indexed": 0,
+    "failed": 0,
+    "started_at": None,
+    "finished_at": None,
+    "error": None,
+}
+_BACKFILL_LOCK = None
+
+
+def _backfill_lock():
+    global _BACKFILL_LOCK
+    if _BACKFILL_LOCK is None:
+        import threading
+        _BACKFILL_LOCK = threading.Lock()
+    return _BACKFILL_LOCK
+
+
+def _rag_index_stats() -> dict:
+    """Memories total vs chunk-indexed — portable, never raises."""
+    from smriti.database import Database
+    total_memories = 0
+    try:
+        total_memories = int(Database().get_stats().get("total", 0))
+    except Exception:
+        pass
+    indexed_memories = 0
+    total_chunks = 0
+    collection = None
+    try:
+        from smriti.rag_store import RAGStore
+        rag = RAGStore()
+        collection = rag.collection_name
+        total_chunks = int(rag.get_total())
+        if rag.collection is not None and total_chunks > 0:
+            # Chunk ids are "{memory_id}:chunk:{i}" — paginate, desktop scale.
+            seen: set = set()
+            offset = 0
+            page = 2000
+            while True:
+                try:
+                    res = rag.collection.get(limit=page, offset=offset)
+                except TypeError:
+                    res = rag.collection.get()
+                    offset = -1  # old chromadb without pagination
+                ids = (res or {}).get("ids", []) if isinstance(res, dict) else []
+                if not ids:
+                    break
+                for cid in ids:
+                    mem_id, _, _ = str(cid).rpartition(":chunk:")
+                    if mem_id:
+                        seen.add(mem_id)
+                if offset < 0 or len(ids) < page:
+                    break
+                offset += page
+            indexed_memories = len(seen)
+    except Exception as exc:
+        print(f"[smriti] rag stats failed: {exc}", file=sys.stderr)
+    return {
+        "total_memories": total_memories,
+        "indexed_memories": indexed_memories,
+        "total_chunks": total_chunks,
+        "collection": collection,
+    }
+
+
+@app.get("/api/rag/status")
+def rag_status():
+    """How much of the library is chunk-indexed for RAG.
+
+    Lets the settings UI show `memories total vs RAG indexed` and offer a
+    backfill when the user enables embeddings after saving memories.
+    """
+    from smriti.embedding_provider import _load_provider_config, get_provider_by_id
+    stats = _rag_index_stats()
+    provider = "none"
+    dimension = 0
+    try:
+        cfg = _load_provider_config().get("embedding", {})
+        provider = str(cfg.get("provider", "none") or "none")
+        info = get_provider_by_id(provider)
+        dimension = int(info.dimension) if info else int(cfg.get("dimension", 0) or 0)
+    except Exception:
+        pass
+    total = stats["total_memories"]
+    indexed = stats["indexed_memories"]
+    with _backfill_lock():
+        backfill = dict(_BACKFILL_STATE)
+    return {
+        **stats,
+        "provider": provider,
+        "dimension": dimension,
+        "coverage": (indexed / total) if total else 1.0,
+        "needs_backfill": total > indexed,
+        "backfill": backfill,
+    }
+
+
+def _run_backfill(limit: int, force: bool):
+    state = _BACKFILL_STATE
+    try:
+        from smriti.database import Database
+        from smriti.rag_store import RAGStore
+        from smriti.chunker import chunk_text
+        db = Database()
+        rag = RAGStore()
+        if rag.collection is None:
+            raise RuntimeError("RAG store unavailable (chromadb missing or locked)")
+        memories = db.list_memories(limit=max(int(limit), 1))
+        with _backfill_lock():
+            state["total"] = len(memories)
+        for mem in memories:
+            raw = (mem.get("raw_data") or {}).get("content", "") or mem.get("summary", "")
+            if not raw or not raw.strip():
+                skip = True
+            elif not force:
+                try:
+                    existing = rag.collection.get(where={"memory_id": mem["id"]})
+                    skip = bool(existing and existing.get("ids"))
+                except Exception:
+                    skip = False
+            else:
+                skip = False
+            if not skip:
+                try:
+                    chunks = chunk_text(raw, chunk_size=800, chunk_overlap=200)
+                    added = rag.add_chunks(mem["id"], mem.get("source", "unknown"), chunks)
+                    with _backfill_lock():
+                        if added:
+                            state["indexed"] += 1
+                        else:
+                            state["failed"] += 1
+                except Exception as exc:
+                    print(f"[smriti] backfill failed {mem['id']}: {exc}", file=sys.stderr)
+                    with _backfill_lock():
+                        state["failed"] += 1
+            with _backfill_lock():
+                state["processed"] += 1
+    except Exception as exc:
+        with _backfill_lock():
+            state["error"] = str(exc)
+    finally:
+        from datetime import datetime as _dt
+        with _backfill_lock():
+            state["running"] = False
+            state["finished_at"] = _dt.utcnow().isoformat()
+
+
+@app.post("/api/rag/backfill")
+def rag_backfill(req: BackfillRequest):
+    """Index all unindexed memories for RAG in a background thread.
+
+    Synchronous embedding of a whole library takes minutes (model load +
+    per-chunk encode), far beyond a UI fetch timeout — hence background +
+    poll via GET /api/rag/status. 409 while a run is active.
+    """
+    from datetime import datetime as _dt
+    with _backfill_lock():
+        if _BACKFILL_STATE["running"]:
+            raise HTTPException(status_code=409, detail="Backfill already running")
+        _BACKFILL_STATE.update({
+            "running": True, "total": 0, "processed": 0, "indexed": 0,
+            "failed": 0, "started_at": _dt.utcnow().isoformat(),
+            "finished_at": None, "error": None,
+        })
+    import threading
+    t = threading.Thread(target=_run_backfill, args=(req.limit, req.force), daemon=True)
+    t.start()
+    return {"started": True}
+
+
 # ── Browser Extension ────────────────────────────────────────────────────
 
 class InstallExtensionRequest(BaseModel):

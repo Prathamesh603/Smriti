@@ -146,6 +146,31 @@ export const SettingsView: React.FC = () => {
   const [setupStep, setSetupStep] = useState<'choose' | 'configure' | 'done'>('choose');
   const [setupError, setSetupError] = useState('');
 
+  // RAG index state (memories total vs chunk-indexed)
+  interface RagBackfill {
+    running: boolean;
+    total: number;
+    processed: number;
+    indexed: number;
+    failed: number;
+    started_at: string | null;
+    finished_at: string | null;
+    error: string | null;
+  }
+  interface RagStatus {
+    total_memories: number;
+    indexed_memories: number;
+    total_chunks: number;
+    collection: string | null;
+    provider: string;
+    dimension: number;
+    coverage: number;
+    needs_backfill: boolean;
+    backfill: RagBackfill;
+  }
+  const [ragStatus, setRagStatus] = useState<RagStatus | null>(null);
+  const [ragError, setRagError] = useState('');
+
   // Agent state
   const [agents, setAgents] = useState<AgentInfo[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -226,8 +251,16 @@ export const SettingsView: React.FC = () => {
           setEmbLoading(false);
           setShowSetupWizard(true);
         });
+      fetchRagStatus();
     }
   }, [activeSection]);
+
+  // Poll RAG status while a backfill is running
+  useEffect(() => {
+    if (activeSection !== 'embedding' || !ragStatus?.backfill.running) return;
+    const t = setInterval(fetchRagStatus, 2000);
+    return () => clearInterval(t);
+  }, [activeSection, ragStatus?.backfill.running]);
 
   const updateApiKey = async () => {
     setKeyState('saving');
@@ -373,6 +406,7 @@ export const SettingsView: React.FC = () => {
       const statusRes = await fetch(`${API_BASE}/api/embedding/status`);
       const statusData = await statusRes.json();
       setEmbStatus(statusData);
+      await fetchRagStatus();
     } catch (err: any) {
       setEmbKeyState('error');
       setEmbKeyError(err.message || 'Failed to save config');
@@ -426,6 +460,32 @@ export const SettingsView: React.FC = () => {
       setEmbKeyState('error');
     } finally {
       setLocalInstalling(false);
+    }
+  };
+
+  // ── RAG index handlers ──
+
+  const fetchRagStatus = async () => {
+    try {
+      const res = await fetch(`${API_BASE}/api/rag/status`);
+      if (res.ok) setRagStatus(await res.json());
+    } catch { /* backend unreachable — leave previous state */ }
+  };
+
+  const startBackfill = async (force: boolean) => {
+    if (force && !window.confirm('Re-embed every memory? This can take several minutes.')) return;
+    setRagError('');
+    try {
+      const res = await fetch(`${API_BASE}/api/rag/backfill`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ force }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'Could not start backfill');
+      await fetchRagStatus();
+    } catch (err: any) {
+      setRagError(err.message || 'Could not start backfill');
     }
   };
 
@@ -1072,6 +1132,81 @@ export const SettingsView: React.FC = () => {
                       }}>
                         <Check size={14} />
                         Hybrid search is active. Memories are embedded and searchable by meaning. AI agents using MCP can retrieve detailed content via RAG.
+                      </div>
+                    )}
+
+                    {/* ── RAG Index: memories total vs chunk-indexed ── */}
+                    {embStatus.provider !== 'none' && (
+                      <div style={{
+                        padding: '12px', borderRadius: '8px',
+                        background: 'var(--bg-inset)',
+                        border: '1px solid var(--border-subtle)',
+                        marginBottom: '12px',
+                      }}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
+                          <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-primary)' }}>RAG Index</div>
+                          {ragStatus && (
+                            <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--accent-strong)' }}>
+                              {Math.round(ragStatus.coverage * 100)}% indexed
+                            </div>
+                          )}
+                        </div>
+                        {ragStatus ? (
+                          <>
+                            <div style={{ display: 'flex', gap: '16px', fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '8px', flexWrap: 'wrap' }}>
+                              <span>Memories: <strong style={{ color: 'var(--text-primary)' }}>{ragStatus.total_memories}</strong></span>
+                              <span>Indexed: <strong style={{ color: 'var(--text-primary)' }}>{ragStatus.indexed_memories}</strong></span>
+                              <span>Chunks: <strong style={{ color: 'var(--text-primary)' }}>{ragStatus.total_chunks}</strong></span>
+                            </div>
+                            <div style={{ height: '6px', borderRadius: '3px', background: 'var(--border-subtle)', overflow: 'hidden', marginBottom: '10px' }}>
+                              <div style={{
+                                height: '100%', width: `${Math.round(ragStatus.coverage * 100)}%`,
+                                background: 'var(--accent-strong)', transition: 'width 0.5s ease',
+                              }} />
+                            </div>
+                            {ragStatus.backfill.running ? (
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', color: 'var(--text-secondary)' }}>
+                                <Loader2 size={14} className="spin" />
+                                Backfilling… {ragStatus.backfill.processed}/{ragStatus.backfill.total} memories
+                                (indexed {ragStatus.backfill.indexed}{ragStatus.backfill.failed > 0 ? `, failed ${ragStatus.backfill.failed}` : ''})
+                              </div>
+                            ) : ragStatus.needs_backfill ? (
+                              <div>
+                                <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '8px' }}>
+                                  {ragStatus.total_memories - ragStatus.indexed_memories} memories were saved before embeddings were enabled and are keyword-only.
+                                </div>
+                                <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                                  <button onClick={() => startBackfill(false)} style={btnPrimary}>
+                                    <RefreshCw size={13} />
+                                    Backfill RAG index
+                                  </button>
+                                  <button
+                                    onClick={() => startBackfill(true)}
+                                    style={{ ...btnGhost, padding: '6px 10px', fontSize: '11.5px' }}
+                                  >
+                                    Re-index all
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: 'var(--success)' }}>
+                                <Check size={13} /> Every memory is indexed for semantic search.
+                              </div>
+                            )}
+                            {ragStatus.backfill.error && (
+                              <div style={{ fontSize: '11.5px', color: 'var(--danger)', marginTop: '8px' }}>
+                                Last backfill error: {ragStatus.backfill.error}
+                              </div>
+                            )}
+                            {ragError && (
+                              <div style={{ fontSize: '11.5px', color: 'var(--danger)', marginTop: '8px' }}>
+                                {ragError}
+                              </div>
+                            )}
+                          </>
+                        ) : (
+                          <div style={{ fontSize: '12px', color: 'var(--text-tertiary)' }}>Loading index stats…</div>
+                        )}
                       </div>
                     )}
 
