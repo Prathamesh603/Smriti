@@ -143,7 +143,15 @@ class MemoryGraph:
             return [dict(r) for r in rows]
 
     def overview(self, limit: int = 60) -> Dict[str, Any]:
-        """Top entities by connectivity + edges between them, for visualization."""
+        """Top entities by connectivity + their 1-hop neighbourhood, for visualization.
+
+        Previously only edges with BOTH endpoints in the top-N were returned,
+        so a node whose neighbours missed the cut rendered as an isolated
+        single despite having facts. Neighbours are now pulled in (capped at
+        ``limit`` extra nodes, highest-degree first) so every visible node
+        with relations shows at least one edge — surviving reloads without
+        click-to-expand.
+        """
         with self.db.get_connection() as conn:
             ents = conn.execute(
                 """
@@ -164,28 +172,93 @@ class MemoryGraph:
                     "episode_count": r["episode_count"], "degree": r["degree"],
                 })
                 ids.append(r["id"])
+            if not ids:
+                return {"nodes": [], "edges": []}
+
+            ph = ",".join("?" for _ in ids)
+            touching = conn.execute(
+                f"""
+                SELECT s.id AS src_id, d.id AS dst_id,
+                       s.name AS src, d.name AS dst, e.relation,
+                       e.valid_from, e.valid_to
+                FROM edges e
+                JOIN entities s ON s.id = e.src_id
+                JOIN entities d ON d.id = e.dst_id
+                WHERE e.src_id IN ({ph}) OR e.dst_id IN ({ph})
+                ORDER BY e.valid_from DESC
+                """,
+                ids + ids,
+            ).fetchall()
+
+            # 1-hop neighbours outside the top set. Two passes so no visible
+            # node renders as a false single: first guarantee every top node
+            # with relations keeps its best neighbour, then fill the
+            # remaining cap (``limit`` extra nodes) highest-degree first.
+            in_set = set(ids)
+            cand = ({r["src_id"] for r in touching} | {r["dst_id"] for r in touching}) - in_set
+            if cand:
+                from collections import defaultdict
+                adj: Dict[int, List[int]] = defaultdict(list)
+                for r in touching:
+                    adj[r["src_id"]].append(r["dst_id"])
+                    adj[r["dst_id"]].append(r["src_id"])
+                covered = {
+                    t for t in ids
+                    if any(o in in_set for o in adj.get(t, []))
+                }
+                cph = ",".join("?" for _ in cand)
+                cand_rows = conn.execute(
+                    f"""
+                    SELECT e.id, e.name, e.type,
+                           (SELECT COUNT(*) FROM episode_entities WHERE entity_id = e.id) AS episode_count,
+                           (SELECT COUNT(*) FROM edges WHERE src_id = e.id OR dst_id = e.id) AS degree
+                    FROM entities e
+                    WHERE e.id IN ({cph})
+                    ORDER BY degree DESC
+                    """,
+                    list(cand),
+                ).fetchall()
+                cand_set = set(cand)
+                nbr_deg = {r["id"]: r["degree"] for r in cand_rows}
+                row_by_id = {r["id"]: r for r in cand_rows}
+                mandatory: List[int] = []
+                used = set()
+                for t in ids:
+                    if t in covered or t not in adj:
+                        continue
+                    best, bestd = -1, -1
+                    for o in adj[t]:
+                        if o not in cand_set or o in used:
+                            continue
+                        if nbr_deg.get(o, 0) > bestd:
+                            best, bestd = o, nbr_deg[o]
+                    if best != -1:
+                        mandatory.append(best)
+                        used.add(best)
+                rest = [
+                    r["id"] for r in cand_rows
+                    if r["id"] not in used
+                ][: max(limit - len(mandatory), 0)]
+                for nid in mandatory + rest:
+                    r = row_by_id[nid]
+                    nodes.append({
+                        "id": r["id"], "name": r["name"], "type": r["type"],
+                        "episode_count": r["episode_count"], "degree": r["degree"],
+                    })
+                    in_set.add(r["id"])
 
             edges = []
-            if ids:
-                ph = ",".join("?" for _ in ids)
-                rows = conn.execute(
-                    f"""
-                    SELECT s.name AS src, d.name AS dst, e.relation,
-                           e.valid_from, e.valid_to
-                    FROM edges e
-                    JOIN entities s ON s.id = e.src_id
-                    JOIN entities d ON d.id = e.dst_id
-                    WHERE e.src_id IN ({ph}) AND e.dst_id IN ({ph})
-                    ORDER BY e.valid_from DESC
-                    """,
-                    ids + ids,
-                ).fetchall()
-                seen = set()
-                for r in rows:
-                    key = (r["src"].lower(), r["dst"].lower(), r["relation"])
-                    if key not in seen:  # rows are newest-first; keep current fact
-                        seen.add(key)
-                        edges.append(dict(r))
+            seen = set()
+            for r in touching:
+                if r["src_id"] not in in_set or r["dst_id"] not in in_set:
+                    continue
+                key = (r["src"].lower(), r["dst"].lower(), r["relation"])
+                if key not in seen:  # rows are newest-first; keep current fact
+                    seen.add(key)
+                    edges.append({
+                        "src": r["src"], "dst": r["dst"], "relation": r["relation"],
+                        "valid_from": r["valid_from"], "valid_to": r["valid_to"],
+                    })
         return {"nodes": nodes, "edges": edges}
 
     def related_memories(

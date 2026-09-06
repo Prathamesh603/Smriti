@@ -112,6 +112,9 @@ export const GraphView: React.FC<{ onSelectMemory?: (id: string) => void }> = ({
   const labelRafRef = useRef(0);
   const discoveredNodesRef = useRef<Map<string, GraphNode>>(new Map());
   const discoveredEdgesRef = useRef<Map<string, Fact>>(new Map());
+  // DB ids are positive autoincrement ints — click-discovered nodes use
+  // negative temp ids so they can never collide with real entities.
+  const nextTempIdRef = useRef(-1);
   const [zoomPct, setZoomPct] = useState(100);
   const [isPanning, setIsPanning] = useState(false);
   const [legendOpen, setLegendOpen] = useState(false);
@@ -150,6 +153,7 @@ export const GraphView: React.FC<{ onSelectMemory?: (id: string) => void }> = ({
       const list: GraphNode[] = data.nodes || [];
       nodeElsRef.current.clear();
       lineElsRef.current.clear();
+      const present = new Set(list.map((n) => n.name.toLowerCase()));
       list.forEach((n, i) => {
         const angle = (2 * Math.PI * i) / Math.max(list.length, 1);
         const prev = simRef.current.get(n.id);
@@ -162,6 +166,18 @@ export const GraphView: React.FC<{ onSelectMemory?: (id: string) => void }> = ({
             vx: 0, vy: 0,
           });
       });
+      // Re-apply click-discovered neighbours so Reload keeps expansions
+      // (the overview now includes 1-hop neighbours itself, but the cap can
+      // still cut overflow nodes that were previously expanded).
+      for (const dn of discoveredNodesRef.current.values()) {
+        if (present.has(dn.name.toLowerCase())) continue;
+        present.add(dn.name.toLowerCase());
+        const prev = simRef.current.get(dn.id);
+        const angle = Math.random() * Math.PI * 2;
+        map.set(dn.id, prev && Number.isFinite(prev.x) && Number.isFinite(prev.y)
+          ? { ...dn, x: prev.x, y: prev.y, vx: 0, vy: 0 }
+          : { ...dn, x: 450 + 260 * Math.cos(angle), y: 320 + 220 * Math.sin(angle), vx: 0, vy: 0 });
+      }
       simRef.current = map;
       alphaRef.current = 1;
     } catch {
@@ -399,34 +415,37 @@ export const GraphView: React.FC<{ onSelectMemory?: (id: string) => void }> = ({
       setFacts(factsData);
 
       // Add missing nodes from facts to the graph so edges render
-      const existingNames = new Set(simNodes.map(n => n.name));
+      const existingNames = new Set(simNodes.map(n => n.name.toLowerCase()));
+      const ensureDiscovered = (name: string) => {
+        const key = name.toLowerCase();
+        let nd = discoveredNodesRef.current.get(key);
+        if (!nd) {
+          nd = { id: nextTempIdRef.current--, name, type: 'concept', episode_count: 1, degree: 1 };
+          discoveredNodesRef.current.set(key, nd);
+        }
+        return nd;
+      };
       const newNodes: SimNode[] = [];
       factsData.forEach((f: Fact) => {
         // Persist discovered nodes
-        if (!discoveredNodesRef.current.has(f.src)) {
-          discoveredNodesRef.current.set(f.src, { id: Date.now() + Math.random() * 10000 | 0, name: f.src, type: 'concept', episode_count: 1, degree: 1 });
-        }
-        if (!discoveredNodesRef.current.has(f.dst)) {
-          discoveredNodesRef.current.set(f.dst, { id: Date.now() + Math.random() * 10000 | 0, name: f.dst, type: 'concept', episode_count: 1, degree: 1 });
-        }
+        const srcNd = ensureDiscovered(f.src);
+        const dstNd = ensureDiscovered(f.dst);
         // Persist discovered edges
         const edgeKey = f.src.toLowerCase() + '|||' + f.dst.toLowerCase() + '|||' + f.relation;
         if (!discoveredEdgesRef.current.has(edgeKey)) {
           discoveredEdgesRef.current.set(edgeKey, f);
         }
-        if (!existingNames.has(f.src)) {
-          existingNames.add(f.src);
-          const nd = discoveredNodesRef.current.get(f.src)!;
+        if (!existingNames.has(f.src.toLowerCase())) {
+          existingNames.add(f.src.toLowerCase());
           const jx = 450 + 260 * Math.cos(Math.random() * Math.PI * 2);
           const jy = 320 + 220 * Math.sin(Math.random() * Math.PI * 2);
-          newNodes.push({ ...nd, x: jx, y: jy, vx: 0, vy: 0 });
+          newNodes.push({ ...srcNd, x: jx, y: jy, vx: 0, vy: 0 });
         }
-        if (!existingNames.has(f.dst)) {
-          existingNames.add(f.dst);
-          const nd = discoveredNodesRef.current.get(f.dst)!;
+        if (!existingNames.has(f.dst.toLowerCase())) {
+          existingNames.add(f.dst.toLowerCase());
           const jx = 450 + 260 * Math.cos(Math.random() * Math.PI * 2);
           const jy = 320 + 220 * Math.sin(Math.random() * Math.PI * 2);
-          newNodes.push({ ...nd, x: jx, y: jy, vx: 0, vy: 0 });
+          newNodes.push({ ...dstNd, x: jx, y: jy, vx: 0, vy: 0 });
         }
       });
       if (newNodes.length > 0) {
@@ -452,7 +471,7 @@ export const GraphView: React.FC<{ onSelectMemory?: (id: string) => void }> = ({
   const q = query.trim().toLowerCase();
   const matches = (name: string) => !q || name.toLowerCase().includes(q);
   const simNodes = [...simRef.current.values()];
-  const posByName = new Map(simNodes.map((n) => [n.name, n]));
+  const posByName = new Map(simNodes.flatMap((n) => [[n.name, n], [n.name.toLowerCase(), n]] as const));
 
   // Resolve link endpoints once per render pass (React mounts the lines)
   const resolvedEdges = edges
@@ -463,10 +482,15 @@ export const GraphView: React.FC<{ onSelectMemory?: (id: string) => void }> = ({
     })
     .filter(Boolean) as (GraphEdge & { s: SimNode; d: SimNode })[];
 
-  // Add fact-based edges from discovered edges (persisted across clicks)
+  // Add fact-based edges from discovered edges (persisted across clicks),
+  // skipping ones the overview already draws (no double lines).
+  const overviewEdgeKeys = new Set(
+    resolvedEdges.map((e) => `${e.src.toLowerCase()}|||${e.dst.toLowerCase()}|||${e.relation}`)
+  );
   const factEdges = [...discoveredEdgesRef.current.values()].map(f => {
-    const s = posByName.get(f.src);
-    const d = posByName.get(f.dst);
+    if (overviewEdgeKeys.has(`${f.src.toLowerCase()}|||${f.dst.toLowerCase()}|||${f.relation}`)) return null;
+    const s = posByName.get(f.src) ?? posByName.get(f.src.toLowerCase());
+    const d = posByName.get(f.dst) ?? posByName.get(f.dst.toLowerCase());
     if (!s || !d) return null;
     return { ...f, s, d } as GraphEdge & { s: SimNode; d: SimNode };
   }).filter((e): e is GraphEdge & { s: SimNode; d: SimNode } => e !== null);

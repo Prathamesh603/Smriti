@@ -51,6 +51,9 @@ class RAGStore:
 
     _instance = None
     _key: Optional[str] = None
+    # Keys already warned about — a missing/locked Chroma keeps
+    # collection=None, so every RAGStore() would otherwise re-print.
+    _warned_keys: set = set()
 
     def __new__(cls):
         if cls._instance is None:
@@ -87,12 +90,16 @@ class RAGStore:
                 )
             except Exception as exc:
                 self._unavailable_reason = f"persistent Chroma unavailable at {chroma_path}: {exc}"
-                print(f"[smriti] {self._unavailable_reason}; semantic search disabled", file=sys.stderr)
+                if key not in RAGStore._warned_keys:
+                    RAGStore._warned_keys.add(key)
+                    print(f"[smriti] {self._unavailable_reason}; semantic search disabled", file=sys.stderr)
                 self.client = None
                 self.collection = None
         except Exception as exc:
             self._unavailable_reason = f"chromadb import failed: {exc}"
-            print(f"[smriti] {self._unavailable_reason}; semantic search disabled", file=sys.stderr)
+            if key not in RAGStore._warned_keys:
+                RAGStore._warned_keys.add(key)
+                print(f"[smriti] {self._unavailable_reason}; semantic search disabled", file=sys.stderr)
             self.client = None
             self.collection = None
 
@@ -246,10 +253,11 @@ class RAGStore:
         return output
 
     def remove_by_memory(self, memory_id: str) -> int:
-        """Remove all chunks for a memory.
+        """Remove all chunks for a memory from the ACTIVE collection only.
 
-        Returns:
-            Number of chunks removed
+        Prefer :meth:`remove_everywhere` for delete paths — after a provider
+        switch (or with embeddings disabled) the active collection is not
+        necessarily the one holding the vectors.
         """
         if self.collection is None:
             return 0
@@ -268,6 +276,36 @@ class RAGStore:
             print(f"[smriti] chroma delete failed: {exc}", file=sys.stderr)
             return 0
         return len(results["ids"])
+
+    def remove_everywhere(self, memory_id: str) -> int:
+        """Remove a memory's chunks from ALL smriti_chunks_* collections.
+
+        Provider switches change the active collection name, and disabling
+        embeddings leaves ``collection=None`` — but vectors may live in an
+        older collection. Deleting only from the active handle orphans them
+        (invisible in search, but dead weight that resurfaces on re-enable).
+        Best-effort across every matching collection.
+        """
+        total = 0
+        try:
+            import chromadb
+            client = chromadb.PersistentClient(path=_chroma_path())
+            names = [c.name for c in client.list_collections()]
+        except Exception as exc:
+            print(f"[smriti] chroma list-for-delete failed: {exc}", file=sys.stderr)
+            return 0
+        for name in names:
+            if not str(name).startswith("smriti_chunks"):
+                continue
+            try:
+                col = client.get_collection(name)
+                res = col.get(where={"memory_id": memory_id})
+                if res and res.get("ids"):
+                    col.delete(where={"memory_id": memory_id})
+                    total += len(res["ids"])
+            except Exception:
+                continue
+        return total
 
     def get_total(self) -> int:
         if self.collection is None:

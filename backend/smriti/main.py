@@ -41,7 +41,17 @@ app.add_middleware(
 )
 
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
-groq_client = Groq(api_key=GROQ_API_KEY) if GROQ_API_KEY else None
+try:
+    groq_client = Groq(api_key=GROQ_API_KEY) if GROQ_API_KEY else None
+except TypeError as _groq_init_err:
+    # groq<0.11 passes `proxies` to httpx>=0.28 which removed it — the
+    # backend must still start (store/search fall back to keyword mode).
+    # Fix properly with: pip install -U groq httpx
+    print(f"Groq init failed ({_groq_init_err}); summaries use fallback.", file=sys.stderr)
+    groq_client = None
+except Exception as _groq_init_err:
+    print(f"Groq init failed: {_groq_init_err}", file=sys.stderr)
+    groq_client = None
 
 # Short captures (e.g. 1-2 line X posts) skip the Groq summary call entirely —
 # the content itself IS the summary. One LLM round-trip saved per capture.
@@ -67,7 +77,13 @@ def apply_groq_key(key: str) -> None:
     global GROQ_API_KEY, groq_client
     os.environ["GROQ_API_KEY"] = key
     GROQ_API_KEY = key
-    groq_client = Groq(api_key=key)
+    try:
+        groq_client = Groq(api_key=key)
+    except Exception as exc:
+        # httpx/groq version mismatch (e.g. `proxies` kwarg) — persist the
+        # key anyway; summaries fall back until deps are upgraded.
+        print(f"Groq client init failed ({exc}); key saved, summaries use fallback.", file=sys.stderr)
+        groq_client = None
 
     env_path = BASE_DIR / ".env"
     lines = []
@@ -468,10 +484,12 @@ def delete_memory(memory_id: str):
     if not db.delete_memory(memory_id):
         raise HTTPException(status_code=404, detail="Memory not found")
     
-    # Vector cleanup is best-effort across both stores — never fail the delete.
+    # Vector cleanup is best-effort across every store — never fail the delete.
+    # remove_everywhere (not remove_by_memory): after a provider switch or
+    # with embeddings off, the active collection may not hold the vectors.
     try:
         from smriti.rag_store import RAGStore
-        RAGStore().remove_by_memory(memory_id)
+        RAGStore().remove_everywhere(memory_id)
     except Exception:
         pass
     try:

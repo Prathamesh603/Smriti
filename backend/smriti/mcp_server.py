@@ -22,6 +22,33 @@ CONFIG_PATH = _config_path()
 db = Database()
 
 
+def _semantic_enabled() -> bool:
+    """Is semantic search currently enabled? Re-reads the .env FILE on every
+    call instead of trusting process env.
+
+    The MCP server is a separate OS process from the HTTP backend: when the
+    user enables embeddings in the app AFTER this process started,
+    /api/embedding/config persists SMRITI_SEMANTIC_SEARCH=1 to backend/.env,
+    but this process's os.environ still holds the stale startup value
+    (load_dotenv above runs once). Without the file re-read, a long-lived
+    MCP session started while embeddings were skipped would stay
+    keyword-only forever until restarted. File read is ~µs; correctness wins.
+    """
+    if os.getenv("SMRITI_SEMANTIC_SEARCH") == "1":
+        return True
+    try:
+        for line in (_backend_dir() / ".env").read_text(encoding="utf-8").splitlines():
+            s = line.strip()
+            if not s or s.startswith("#") or "=" not in s:
+                continue
+            k, _, v = s.partition("=")
+            if k.strip() == "SMRITI_SEMANTIC_SEARCH" and v.strip().strip("\"'") == "1":
+                return True
+    except Exception:
+        pass
+    return False
+
+
 def _time_matches(timestamp: str, time_filter: str, start_time: str = None, end_time: str = None) -> bool:
     """Check if a timestamp matches the time filter."""
     from datetime import datetime, timedelta
@@ -172,7 +199,7 @@ def smriti_info() -> str:
         "version": config.get("version", "0.2.0"),
         "description": "Local memory system for AI agents with a human-style temporal knowledge graph. Stores, indexes, and retrieves memories from conversations, web pages, emails, and other sources. Search is salience-ranked (recency decay x recall frequency) plus associative graph expansion. Entities/facts are extracted automatically; facts are temporal (superseded facts keep their history, queryable via memory_facts as_of time-travel).",
         "embedding_model": config.get("embedding", {}).get("model", "all-MiniLM-L6-v2"),
-        "semantic_search_enabled": os.getenv("SMRITI_SEMANTIC_SEARCH", "0") == "1",
+        "semantic_search_enabled": _semantic_enabled(),
         "enabled_sources": enabled_sources,
         "tools": tools,
         "usage_guidance": {
@@ -216,7 +243,7 @@ def memory_search(
     
     top_k = min(top_k, 50)
     
-    if os.getenv("SMRITI_SEMANTIC_SEARCH", "0") == "1":
+    if _semantic_enabled():
         try:
             from smriti.rag_store import RAGStore
             rag = RAGStore()
@@ -227,7 +254,9 @@ def memory_search(
             # Extract unique memory_ids from ChromaDB results
             semantic_mem_ids = set()
             for chunk_id, distance, metadata in chroma_results:
-                semantic_mem_ids.add(metadata["memory_id"])
+                mid = (metadata or {}).get("memory_id")
+                if mid:
+                    semantic_mem_ids.add(mid)
             
             # Also do keyword search
             keyword_results = db.search_memories(query, source, time_filter, top_k * 2, start_time, end_time, tags)
@@ -358,7 +387,7 @@ def memory_add(
         import sys
         print(f"[smriti] graph extraction failed for {memory_id}: {exc}", file=sys.stderr)
 
-    if os.getenv("SMRITI_SEMANTIC_SEARCH", "0") == "1":
+    if _semantic_enabled():
         try:
             from smriti.chunker import chunk_text
             from smriti.rag_store import RAGStore
@@ -389,11 +418,14 @@ def memory_stats(time_filter: str = "all") -> str:
 def memory_delete(id: str) -> str:
     """Delete a memory entry."""
     deleted = db.delete_memory(id)
-    if deleted and os.getenv("SMRITI_SEMANTIC_SEARCH", "0") == "1":
+    # Vector cleanup is best-effort and deliberately NOT gated on the
+    # semantic flag: a memory indexed while embeddings were on, then deleted
+    # after the user turned them off, must still lose its vectors.
+    # Each call is a cheap no-op when its store is empty/unavailable.
+    if deleted:
         try:
             from smriti.rag_store import RAGStore
-            rag = RAGStore()
-            rag.remove_by_memory(id)
+            RAGStore().remove_everywhere(id)
         except Exception:
             pass
         try:
