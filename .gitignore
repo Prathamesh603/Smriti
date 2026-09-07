@@ -49,6 +49,8 @@ frontend/src-tauri/resources/extension/*
 !frontend/src-tauri/resources/extension/.gitkeep
 backend/build-dist/
 frontend/src-tauri/app-icon.png
+# Stale pre-resources sidecar staging dir (superseded by resources/, removed).
+frontend/src-tauri/backend/
 
 # pytest
 .pytest_cache/
@@ -59,3 +61,6 @@ frontend/src-tauri/app-icon.png
 # Distribution
 *.tar.gz
 *.zip
+
+# Local release staging (built installers + sidecars, never committed)
+release/
