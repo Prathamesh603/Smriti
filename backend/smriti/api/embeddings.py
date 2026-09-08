@@ -54,7 +54,19 @@ def embedding_status():
         "provider_info": info.to_dict() if info else None,
         "providers": describe_providers(),
         "frozen": is_frozen(),
+        # Which engine is serving: the installed sidecar (frozen) or a dev
+        # `uvicorn` checkout. The Tauri shell reuses any live engine on the
+        # port, so the UI must show this — dev/prod mix-ups look like bugs.
+        "engine": {"frozen": is_frozen(), "dir": _engine_dir()},
     }
+
+
+def _engine_dir() -> str:
+    try:
+        from smriti.paths import backend_dir
+        return str(backend_dir().resolve())
+    except Exception:
+        return ""
 
 
 @router.post("/api/embedding/config")

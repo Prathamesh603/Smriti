@@ -139,6 +139,7 @@ export const SettingsView: React.FC = () => {
     provider_info: any;
     providers: EmbeddingProviderMeta[];
     frozen: boolean;
+    engine?: { frozen: boolean; dir: string };
   }
   const [embStatus, setEmbStatus] = useState<EmbeddingStatus | null>(null);
   const [embLoading, setEmbLoading] = useState(true);
@@ -857,6 +858,11 @@ export const SettingsView: React.FC = () => {
                     <div style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>
                       {embLoading ? 'Loading…' : embStatus ? `${embStatus.provider === 'none' ? 'Off' : (embStatus.providers?.find((p) => p.id === embStatus.provider)?.name || embStatus.provider)} · ${embStatus.provider === 'none' ? 'keyword search only' : `${embStatus.dimension} dimensions`}` : 'Backend unreachable'}
                     </div>
+                    {!embLoading && embStatus?.engine && (
+                      <div style={{ fontSize: '10.5px', color: 'var(--text-tertiary)', marginTop: '2px', fontFamily: 'var(--font-mono)' }} title={embStatus.engine.dir}>
+                        Engine: {embStatus.engine.frozen ? 'installed app' : 'dev backend — close it to use the installed app'}
+                      </div>
+                    )}
                   </div>
                 </div>
 

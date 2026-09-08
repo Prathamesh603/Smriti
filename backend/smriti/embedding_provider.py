@@ -437,6 +437,13 @@ class LocalProvider(EmbeddingProvider):
             LocalProvider._shared_models[self.model_name] = self._model
         except ImportError as e:
             self._import_error = str(e)
+            if _module_available("torch") or _module_available("sentence_transformers"):
+                # Present but unloadable = version conflict, not a missing install.
+                raise RuntimeError(
+                    f"Local embedding is installed but broken (version conflict). "
+                    f"Fix the dev environment with: pip install -r backend/requirements.txt\n"
+                    f"Error: {self._import_error}"
+                ) from e
             raise RuntimeError(
                 f"Local embedding requires torch and sentence-transformers. "
                 f"Install with: pip install torch sentence-transformers\n"
