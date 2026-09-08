@@ -32,13 +32,20 @@ export const getSourceLogoInfo = (source: string): { logo: string; name: string 
   if (s.includes('chatgpt') || s.includes('gpt')) return { logo: '/logos/chat_gpt.svg', name: 'ChatGPT' };
   if (s.includes('claude')) return { logo: '/logos/claude-app-logo_svgstack_com_36991787993474.svg', name: 'Claude' };
   if (s.includes('gemini')) return { logo: '/logos/gemini-app-logo_svgstack_com_37161787993549.svg', name: 'Gemini' };
-  if (s.includes('vscode') || s.includes('code')) return { logo: '/logos/visual-studio-code-logo_svgstack_com_31541787994215.svg', name: 'VS Code' };
-  if (s.includes('youtube') || s.includes('video')) return { logo: '/logos/youtube-ios-app-logo_svgstack_com_71531787993892.svg', name: 'YouTube' };
-  if (s.includes('email') || s.includes('mail') || s.includes('gmail')) return { logo: '/logos/google-gmail-ios-app-logo_svgstack_com_71551787993681.svg', name: 'Gmail' };
-  if (s.includes('x') || s.includes('twitter')) return { logo: '/logos/X.png', name: 'Twitter' };
+  // opencode BEFORE vscode/code: 'opencode' contains 'code'
+  if (s.includes('opencode')) return { logo: '/logos/opencode_logo.png', name: 'OpenCode' };
+  if (s.includes('codex')) return { logo: '/logos/Codex_OpenAi.png', name: 'Codex' };
+  if (s.includes('vscode') || s === 'code' || s.includes('visual studio')) return { logo: '/logos/visual-studio-code-logo_svgstack_com_31541787994215.svg', name: 'VS Code' };
+  if (s.includes('copilot')) return { logo: '/logos/copilot-app-logo_svgstack_com_36941787993498.svg', name: 'Copilot' };
   if (s.includes('cursor')) return { logo: '/logos/cursor-ai-logo_svgstack_com_71301787994256.svg', name: 'Cursor' };
   if (s.includes('ollama')) return { logo: '/logos/ollama-logo_svgstack_com_71401787994282.svg', name: 'Ollama' };
+  if (s.includes('qwen')) return { logo: '/logos/qwenlm-app-logo_svgstack_com_37531787993612.svg', name: 'Qwen' };
   if (s.includes('deepseek')) return { logo: '/logos/deepseek-app-logo_svgstack_com_37081787993522.svg', name: 'DeepSeek' };
+  if (s.includes('grok')) return { logo: '/logos/grok-ai-app-logo_svgstack_com_37211787993589.svg', name: 'Grok' };
+  if (s.includes('mistral')) return { logo: '/logos/mistral-ai-app-logo_svgstack_com_37351787993569.svg', name: 'Mistral' };
+  if (s.includes('youtube') || s.includes('video')) return { logo: '/logos/youtube-ios-app-logo_svgstack_com_71531787993892.svg', name: 'YouTube' };
+  if (s.includes('email') || s.includes('mail') || s.includes('gmail')) return { logo: '/logos/google-gmail-ios-app-logo_svgstack_com_71551787993681.svg', name: 'Gmail' };
+  if (s === 'x' || s.includes('twitter')) return { logo: '/logos/X.png', name: 'Twitter' };
   if (s.includes('notion')) return { logo: '/logos/notion-logo_svgstack_com_37381787996026.svg', name: 'Notion' };
   if (s.includes('web') || s.includes('http') || s.includes('chrome')) return { logo: '/logos/google-chrome-logo-icon_svgstack_com_28051787993765.svg', name: 'Web' };
   return null;

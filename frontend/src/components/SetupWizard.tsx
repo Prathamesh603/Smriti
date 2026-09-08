@@ -12,7 +12,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { API_BASE } from '../api';
+import { API_BASE, openExternal } from '../api';
 
 const isTauri = '__TAURI_INTERNALS__' in window;
 
@@ -202,11 +202,14 @@ export const SetupWizard: React.FC<{ onDone: () => void }> = ({ onDone }) => {
     <div
       style={{
         position: 'fixed', inset: 0, zIndex: 10000,
-        background: 'transparent', display: 'flex',
+        background: 'var(--bg)', display: 'flex',
         alignItems: 'center', justifyContent: 'center', padding: '20px',
+        overflow: 'hidden',
       }}
     >
-      <div style={{ ...cardStyle, position: 'relative' }} className="anim-fade-in">
+      {/* Blurred home background, same as Home tab (.env-bg handles light/dark) */}
+      <div className="env-bg" style={{ borderRadius: 0 }} />
+      <div style={{ ...cardStyle, position: 'relative', zIndex: 1 }} className="anim-fade-in">
         {/* step dots */}
         <div style={{ display: 'flex', gap: '6px', justifyContent: 'center', marginBottom: '20px' }}>
           {[0, 1, 2, 3].map((i) => <StepDot key={i} index={i} current={step} />)}
@@ -259,20 +262,19 @@ export const SetupWizard: React.FC<{ onDone: () => void }> = ({ onDone }) => {
               </div>
             </div>
 
-            <a
-              href="https://console.groq.com/keys"
-              target="_blank"
-              rel="noreferrer"
+            <button
+              onClick={() => openExternal('https://console.groq.com/home')}
               style={{
                 display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 12px',
                 background: 'var(--accent-soft)', border: '1px solid var(--accent-border)',
                 borderRadius: '9px', color: 'var(--accent-strong)', fontSize: '12.5px',
-                fontWeight: 500, textDecoration: 'none',
+                fontWeight: 500, cursor: 'pointer', width: '100%',
+                fontFamily: 'inherit', textAlign: 'left',
               }}
             >
               <ExternalLink size={14} />
-              Get a free API key at console.groq.com/keys — takes 30 seconds
-            </a>
+              Get a free API key at console.groq.com — takes 30 seconds
+            </button>
 
             <div style={{ position: 'relative' }}>
               <input

@@ -18,7 +18,7 @@ import {
   Database,
   FlaskConical,
 } from 'lucide-react';
-import { API_BASE } from '../api';
+import { API_BASE, openExternal } from '../api';
 
 const isTauri = '__TAURI_INTERNALS__' in window;
 
@@ -766,17 +766,17 @@ export const SettingsView: React.FC = () => {
                 {keyState === 'saving' ? 'Saving...' : 'Update Key'}
               </button>
 
-              <a
-                href="https://console.groq.com/keys"
-                target="_blank"
-                rel="noreferrer"
+              <button
+                onClick={() => openExternal('https://console.groq.com/home')}
                 style={{
                   marginLeft: '10px',
                   ...btnGhost,
+                  cursor: 'pointer',
+                  fontFamily: 'inherit',
                 }}
               >
                 Get a free key
-              </a>
+              </button>
             </div>
           </div>
         )}

@@ -20,6 +20,10 @@ const SOURCE_META: Record<string, { label: string; icon: any; color: string }> =
   youtube: { label: 'Video & Media', icon: Video, color: 'var(--color-media)' },
   email: { label: 'Emails', icon: Mail, color: 'var(--color-mail)' },
   vscode: { label: 'Code Sessions', icon: Code, color: 'var(--color-code)' },
+  opencode: { label: 'Code Sessions', icon: Code, color: 'var(--color-code)' },
+  cursor: { label: 'Code Sessions', icon: Code, color: 'var(--color-code)' },
+  codex: { label: 'Code Sessions', icon: Code, color: 'var(--color-code)' },
+  copilot: { label: 'Code Sessions', icon: Code, color: 'var(--color-code)' },
 };
 
 function getSourceDetails(source: string) {
