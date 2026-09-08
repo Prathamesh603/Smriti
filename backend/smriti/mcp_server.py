@@ -277,6 +277,10 @@ def memory_search(
                 kw = keyword_ranked.get(mem_id, 0.0)
                 sem = semantic_ranked.get(mem_id, 0.0)
                 scored[mem_id] = (kw * 0.5) + (sem * 0.5)
+
+            # Normalize source alias once (twitter -> x)
+            _nsrc = (source or "all").lower().strip()
+            _nsrc = {"twitter": "x", "tweets": "x", "tweet": "x"}.get(_nsrc, _nsrc)
             
             # Apply filters (source, tags, time) to combined results
             filtered_mem_ids = set()
@@ -284,7 +288,7 @@ def memory_search(
                 mem = db.get_memory(mem_id)
                 if mem:
                     # Apply source filter
-                    if source != "all" and mem.get("source") != source:
+                    if _nsrc != "all" and mem.get("source") != _nsrc:
                         continue
                     # Apply tags filter
                     if tags:

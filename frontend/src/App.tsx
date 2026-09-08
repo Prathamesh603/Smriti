@@ -10,7 +10,8 @@ import { GraphView } from './views/GraphView';
 import { AnalyticsView } from './views/AnalyticsView';
 import { SettingsView } from './views/SettingsView';
 import { ConnectionsView } from './views/ConnectionsView';
-import { X, Calendar, Tag as TagIcon, Copy, Trash2, Globe, FileText, AlertCircle, CheckCircle2, Settings } from 'lucide-react';
+import { X, Calendar, Tag as TagIcon, Copy, Trash2, Globe, FileText, AlertCircle, CheckCircle2, Settings, Activity } from 'lucide-react';
+import { EmptyState } from './components/ui/EmptyState';
 import { API_BASE } from './api';
 import './App.css';
 
@@ -440,6 +441,16 @@ export const App: React.FC = () => {
             )}
 
             {activeTab === 'connections' && <ConnectionsView />}
+
+            {activeTab === 'activity' && (
+              <div style={{ padding: '32px', maxWidth: '1000px', margin: '0 auto', width: '100%' }}>
+                <EmptyState
+                  icon={<Activity size={24} />}
+                  title="Activity — coming soon"
+                  description="A live feed of captures, syncs and agent queries is on the way. Your memories are still being saved in the background."
+                />
+              </div>
+            )}
 
             {activeTab === 'insights' && <AnalyticsView />}
 

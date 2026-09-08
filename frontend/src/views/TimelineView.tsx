@@ -41,7 +41,7 @@ export const TimelineView: React.FC<TimelineViewProps> = ({
     { id: 'mistral', label: 'Mistral', logo: '/logos/mistral-ai-app-logo_svgstack_com_37351787993569.svg' },
     { id: 'notion', label: 'Notion', logo: '/logos/notion-logo_svgstack_com_37381787996026.svg' },
     { id: 'web', label: 'Web Pages', logo: '/logos/google-chrome-logo-icon_svgstack_com_28051787993765.svg' },
-    { id: 'twitter', label: 'Twitter', logo: '/logos/X.png' },
+    { id: 'x', label: 'Twitter', logo: '/logos/X.png' },
     { id: 'vscode', label: 'VS Code', logo: '/logos/visual-studio-code-logo_svgstack_com_31541787994215.svg' },
     { id: 'youtube', label: 'YouTube', logo: '/logos/youtube-ios-app-logo_svgstack_com_71531787993892.svg' },
     { id: 'email', label: 'Emails', logo: '/logos/google-gmail-ios-app-logo_svgstack_com_71551787993681.svg' },

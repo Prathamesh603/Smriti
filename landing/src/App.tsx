@@ -4,6 +4,8 @@ import { Navbar } from './components/Navbar';
 import { Hero } from './components/Hero';
 import { WorkspaceShowcase } from './components/WorkspaceShowcase';
 import { DemoSection } from './components/DemoSection';
+import { AppTourSection } from './components/AppTourSection';
+import { ExtensionSection } from './components/ExtensionSection';
 import { PricingSection } from './components/PricingSection';
 import { FAQSection } from './components/FAQSection';
 import { CTASection } from './components/CTASection';
@@ -27,6 +29,8 @@ export default function App() {
         <Hero />
         <WorkspaceShowcase />
         <DemoSection />
+        <AppTourSection />
+        <ExtensionSection />
         <PricingSection />
         <FAQSection />
         <CTASection />

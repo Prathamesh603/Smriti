@@ -1,7 +1,7 @@
 """Unified embedding provider system.
 
 Supports multiple embedding backends with runtime switching:
-  - gemini:     Google Gemini text-embedding-004 (free tier, 768 dim)
+  - gemini:     Google Gemini gemini-embedding-001 (free tier, 768 dim via output_dimensionality)
   - cohere:     Cohere embed-english-v3.0 (free tier, 1024 dim)
   - ollama:     Ollama local model nomic-embed-text (free, offline, 768 dim)
   - local:      sentence_transformers all-MiniLM-L6-v2 (free, offline, 384 dim)
@@ -153,9 +153,11 @@ class EmbeddingProvider(ABC):
 # ---------------------------------------------------------------------------
 
 class GeminiProvider(EmbeddingProvider):
-    """Google Gemini text-embedding-004 via REST API."""
+    """Google Gemini gemini-embedding-001 via REST API (text-embedding-004 retired Jan 2026)."""
 
-    MODEL = "text-embedding-004"
+    MODEL = "gemini-embedding-001"
+    # Request 768 dims to preserve existing FAISS/Chroma schema (model defaults to 3072).
+    OUTPUT_DIMENSION = 768
     API_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:embedContent"
 
     def __init__(self, api_key: str):
@@ -169,7 +171,10 @@ class GeminiProvider(EmbeddingProvider):
         return self.API_URL.format(model=self.MODEL)
 
     def embed(self, text: str) -> List[float]:
-        payload = json.dumps({"content": {"parts": [{"text": text}]}}).encode()
+        payload = json.dumps({
+            "content": {"parts": [{"text": text}]},
+            "output_dimensionality": self.OUTPUT_DIMENSION,
+        }).encode()
         req = urllib.request.Request(
             self._url(),
             data=payload,

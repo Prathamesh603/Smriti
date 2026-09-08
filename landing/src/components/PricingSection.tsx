@@ -8,6 +8,7 @@ const plans = [
     period: 'forever',
     desc: 'For individuals who want to explore Smriti.',
     cta: 'Download free',
+    comingSoon: false,
     features: [
       'Local SQLite memory store',
       'Gmail context capture',
@@ -23,7 +24,8 @@ const plans = [
     price: '₹199',
     period: 'per month',
     desc: 'For power users who live in AI-assisted workflows.',
-    cta: 'Get started',
+    cta: 'Coming soon',
+    comingSoon: true,
     features: [
       'Unlimited memories',
       'Gmail + X bookmark capture',
@@ -40,7 +42,8 @@ const plans = [
     price: 'Custom',
     period: '',
     desc: 'For organizations that need shared context across members.',
-    cta: 'Contact us',
+    cta: 'Coming soon',
+    comingSoon: true,
     features: [
       'Everything in Pro',
       'Shared team memory graph',
@@ -78,12 +81,14 @@ export const PricingSection = () => {
               position: 'relative', overflow: 'hidden',
               transition: 'box-shadow 0.2s ease',
             }}>
-              {plan.highlight && (
+              {(plan.highlight || plan.comingSoon) && (
                 <div style={{
                   position: 'absolute', top: 18, right: 18,
-                  background: 'rgba(255,255,255,0.12)', borderRadius: 99,
+                  background: plan.highlight ? 'rgba(255,255,255,0.12)' : '#f4f4f5',
+                  color: plan.highlight ? '#fff' : '#71717a',
+                  borderRadius: 99,
                   fontSize: 11, fontWeight: 650, padding: '3px 10px', letterSpacing: '0.06em'
-                }}>POPULAR</div>
+                }}>{plan.comingSoon ? 'COMING SOON' : 'POPULAR'}</div>
               )}
 
               <div style={{ fontSize: 12, fontWeight: 650, letterSpacing: '0.1em', textTransform: 'uppercase', opacity: 0.6, marginBottom: 8 }}>{plan.name}</div>
@@ -113,6 +118,18 @@ export const PricingSection = () => {
               </div>
 
               <div style={{ marginTop: 'auto' }}>
+                {plan.comingSoon ? (
+                  <span style={{
+                    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+                    background: plan.highlight ? 'rgba(255,255,255,0.12)' : '#f4f4f5',
+                    color: plan.highlight ? 'rgba(255,255,255,0.6)' : '#a1a1aa',
+                    borderRadius: 10, padding: '12px 20px',
+                    fontWeight: 650, fontSize: 14, fontFamily: 'Inter, sans-serif',
+                    cursor: 'not-allowed',
+                  }}>
+                    {plan.cta}
+                  </span>
+                ) : (
                 <a href={`#${plan.id}`} style={{
                   display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
                   background: plan.highlight ? '#fff' : '#0a0a0a',
@@ -127,6 +144,7 @@ export const PricingSection = () => {
                   {plan.cta}
                   <ArrowRight size={15} />
                 </a>
+                )}
               </div>
             </div>
           ))}

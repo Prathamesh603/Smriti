@@ -197,6 +197,14 @@ class Database:
                 return None
             return self._row_to_dict(row)
 
+    @staticmethod
+    def _normalize_source_filter(source: str) -> str:
+        """Alias frontend/MCP source ids to stored values (twitter -> x)."""
+        if not source:
+            return "all"
+        s = source.lower().strip()
+        return {"twitter": "x", "tweets": "x", "tweet": "x"}.get(s, s)
+
     def list_memories(
         self,
         source: str = "all",
@@ -208,6 +216,7 @@ class Database:
         end_time: Optional[str] = None,
         min_importance: Optional[float] = None,
     ) -> List[Dict[str, Any]]:
+        source = self._normalize_source_filter(source)
         conditions = []
         params = []
 
@@ -257,6 +266,7 @@ class Database:
         end_time: Optional[str] = None,
         tags: Optional[List[str]] = None,
     ) -> List[Dict[str, Any]]:
+        source = self._normalize_source_filter(source)
         conditions = []
         params = []
 
@@ -376,6 +386,7 @@ class Database:
         }
 
     def get_stats(self, source: str = "all", time_range: str = "all") -> Dict[str, Any]:
+        source = self._normalize_source_filter(source)
         conditions = []
         params = []
 

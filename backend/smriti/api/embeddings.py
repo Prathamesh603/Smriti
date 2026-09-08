@@ -35,8 +35,11 @@ def embedding_status():
 
     try:
         provider = create_provider(provider_name)
-        working = provider.validate()
+        # embed() directly: validate() swallows the reason and returns False.
+        provider.embed("validation test")
+        working = True
     except Exception as e:
+        working = False
         error = str(e)
 
     return {
@@ -73,16 +76,19 @@ def embedding_config(req: EmbeddingConfigRequest):
             detail=f"{info.name} requires a Gemini API key. Get a free key at https://aistudio.google.com/apikey"
         )
 
-    # Validate the API key & configuration
+    # Validate the API key & configuration — call embed() directly (not
+    # validate(), which swallows the reason and returns False).
     try:
         provider = create_provider(provider_id, api_key=api_key, api_url=req.api_url)
-        provider.validate()
+        provider.embed("validation test")
     except HTTPException:
         raise
     except Exception as e:
         err_msg = str(e)
-        if "API key not valid" in err_msg or "INVALID_ARGUMENT" in err_msg or "400" in err_msg:
+        if "API key not valid" in err_msg or "INVALID_ARGUMENT" in err_msg or "API_KEY_INVALID" in err_msg:
             err_msg = "Invalid Gemini API key. Please get a valid API key from https://aistudio.google.com/apikey (Note: Groq keys starting with gsk_ do not work for Gemini embeddings)."
+        elif "not found" in err_msg.lower() and "model" in err_msg.lower():
+            err_msg = f"{err_msg} (model retired — update backend to gemini-embedding-001)"
         raise HTTPException(status_code=400, detail=f"Validation failed: {err_msg}")
 
     # Update config.json — frozen: exe-side override (found first on next
@@ -157,8 +163,9 @@ def embedding_validate(req: EmbeddingValidateRequest):
     try:
         from smriti.embedding_provider import create_provider
         provider = create_provider(req.provider, api_key=req.api_key, api_url=req.api_url)
-        working = provider.validate()
-        return {"ok": working}
+        # Call embed() directly so the real API error (not just False) reaches the UI.
+        provider.embed("validation test")
+        return {"ok": True}
     except Exception as e:
         return {"ok": False, "error": str(e)}
 

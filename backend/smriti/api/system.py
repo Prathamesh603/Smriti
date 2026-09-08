@@ -87,36 +87,15 @@ def setup_agents_configure(req: ConfigureAgentsRequest):
 def setup_agents_remove(req: RemoveAgentRequest):
     from smriti import setup_service
 
-    agent = None
-    for a in setup_service.AGENTS:
-        if a["id"] == req.id:
-            agent = a
-            break
-
-    if not agent:
-        raise HTTPException(status_code=404, detail="Agent not found")
-
-    config_path = Path(agent["path"])
-    if not config_path.exists():
-        raise HTTPException(status_code=404, detail="Config file not found")
-
     try:
-        data = setup_service._load_config(config_path)
-        servers_key = agent["key"]
-        servers = data.get(servers_key)
-
-        if not isinstance(servers, dict):
-            raise HTTPException(status_code=400, detail="Invalid config structure")
-
-        if "smriti" not in servers:
-            raise HTTPException(status_code=400, detail="Smriti MCP entry not found in config")
-
-        del servers["smriti"]
-        data[servers_key] = servers
-        config_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-        return {"ok": True, "name": agent["name"]}
-    except HTTPException:
-        raise
+        result = setup_service.remove_agent_config(req.id)
+        return {"ok": True, "name": result["name"]}
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except KeyError as exc:
+        raise HTTPException(status_code=400, detail=str(exc).strip("'"))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Failed to remove: {exc}")
 

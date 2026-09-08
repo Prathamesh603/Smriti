@@ -331,6 +331,42 @@ fn open_in_explorer(path: String) -> Result<(), String> {
     Ok(())
 }
 
+/// Open a URL in the system browser. The webview blocks target=_blank
+/// navigation, so links must go through here. Strictly http(s) only —
+/// quotes and control chars are refused, never handed to a shell raw.
+#[tauri::command]
+fn open_url(url: String) -> Result<(), String> {
+    let http = url.starts_with("https://") || url.starts_with("http://");
+    let clean = !url
+        .chars()
+        .any(|c| matches!(c, '"' | '\'' | '\n' | '\r' | '`' | '$' | ';' | '|' | '&'));
+    if !http || !clean || url.len() > 2048 {
+        return Err("refused to open URL".into());
+    }
+    #[cfg(windows)]
+    {
+        Command::new("cmd")
+            .args(["/C", "start", "", &url])
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        Command::new("open")
+            .arg(&url)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(all(not(windows), not(target_os = "macos")))]
+    {
+        Command::new("xdg-open")
+            .arg(&url)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 #[tauri::command]
 fn minimize_window(window: tauri::Window) {
     let _ = window.minimize();
@@ -363,6 +399,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             extension_path,
             open_in_explorer,
+            open_url,
             minimize_window,
             maximize_window,
             close_window,

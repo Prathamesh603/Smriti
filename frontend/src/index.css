@@ -329,7 +329,11 @@ main>* {
   background: rgba(234, 88, 12, 0.05);
 }
 
-.source-vscode {
+.source-vscode,
+.source-opencode,
+.source-cursor,
+.source-codex,
+.source-copilot {
   color: var(--color-code);
   border-color: rgba(79, 70, 229, 0.2);
   background: rgba(79, 70, 229, 0.05);

@@ -191,7 +191,7 @@ export const DemoSection = () => {
   };
 
   return (
-    <section id="features" style={{ background: '#fff', padding: '96px 0' }}>
+    <section id="features" style={{ background: '#fff', padding: '64px 0 40px' }}>
       <div className="wrap" style={{ maxWidth: '1360px' }}>
         {/* Section header */}
         <div className="kicker"><span className="kicker-dot" />INTEGRATIONS</div>
@@ -230,7 +230,7 @@ export const DemoSection = () => {
               gridTemplateColumns: '1fr 1.2fr',
               gap: '80px',
               alignItems: 'start',
-              marginBottom: 96,
+              marginBottom: 24,
             }}>
               {/* Left: text */}
               <div>
