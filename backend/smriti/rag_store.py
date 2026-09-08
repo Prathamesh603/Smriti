@@ -81,7 +81,8 @@ class RAGStore:
 
         chroma_path = _chroma_path()
         try:
-            import chromadb
+            from smriti.numpy_index import robust_import
+            chromadb = robust_import("chromadb")
             try:
                 self.client = chromadb.PersistentClient(path=chroma_path)
                 self.collection = self.client.get_or_create_collection(

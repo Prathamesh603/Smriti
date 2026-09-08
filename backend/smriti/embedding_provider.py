@@ -432,8 +432,9 @@ class LocalProvider(EmbeddingProvider):
             self._model = cached
             return
         try:
-            from sentence_transformers import SentenceTransformer
-            self._model = SentenceTransformer(self.model_name)
+            from smriti.numpy_index import robust_import
+            st = robust_import("sentence_transformers")
+            self._model = st.SentenceTransformer(self.model_name)
             LocalProvider._shared_models[self.model_name] = self._model
         except ImportError as e:
             self._import_error = str(e)

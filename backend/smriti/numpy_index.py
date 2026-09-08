@@ -9,12 +9,46 @@ Also hosts _NumpyCollection, a ChromaDB-subset collection (count/upsert/
 add/delete/query/get) persisted as .npz, so RAG works with zero native
 dependencies. Only numpy is required — already bundled.
 """
+import importlib
+import threading
 from typing import Optional
 
 
 def _np():
     import numpy as np
     return np
+
+
+_import_lock = threading.Lock()
+
+
+def robust_import(name: str):
+    """Import a heavy optional dependency, tolerating poisoned state.
+
+    A half-initialized module subtree (thread race at first import, or
+    site-packages swapped under a running server by a pip install) stays in
+    sys.modules and fails EVERY later import with misleading errors like
+    "Could not import module 'X'". Drop the failed subtree and retry once,
+    serialized, so concurrent first-imports can't re-poison each other.
+    Re-raises the real error when the package is truly broken/missing.
+    """
+    import sys
+    try:
+        return importlib.import_module(name)
+    except ImportError:
+        pass
+    with _import_lock:
+        try:
+            return importlib.import_module(name)
+        except ImportError:
+            pass
+        prefix = name + "."
+        for mod in [m for m in sys.modules if m == name or m.startswith(prefix)]:
+            try:
+                del sys.modules[mod]
+            except KeyError:
+                pass
+        return importlib.import_module(name)
 
 
 class NumpyFlatIndex:
