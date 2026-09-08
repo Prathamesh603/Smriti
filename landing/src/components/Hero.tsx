@@ -1,4 +1,4 @@
-import { ArrowRight, Download, ShieldCheck } from 'lucide-react';
+import { ArrowRight, Download } from 'lucide-react';
 
 export const Hero = () => (
   <section className="hero hero--reference" aria-labelledby="hero-title">

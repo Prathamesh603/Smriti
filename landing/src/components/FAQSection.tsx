@@ -22,7 +22,7 @@ export const FAQSection = () => {
             Questions<br />answered.
           </h2>
           <p style={{ fontSize: 15, color: '#52525b', lineHeight: 1.65 }}>
-            Something not covered here? Reach us at <a href="mailto:hello@getsmriti.com" style={{ color: '#0a0a0a', fontWeight: 600 }}>hello@getsmriti.com</a>
+            Something not covered here? Reach us at <a href="mailto:prathamrajput709@gmail.com" style={{ color: '#0a0a0a', fontWeight: 600 }}>prathamrajput709@gmail.com</a>
           </p>
         </div>
 
