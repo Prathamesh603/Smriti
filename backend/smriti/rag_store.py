@@ -206,7 +206,8 @@ class RAGStore:
             if clean:
                 where["memory_id"] = {"$in": clean}
         if source and source != "all":
-            where["source"] = source
+            s = source.lower().strip()
+            where["source"] = {"twitter": "x", "tweets": "x", "tweet": "x"}.get(s, s)
 
         try:
             query_embeddings = self._embed([query])

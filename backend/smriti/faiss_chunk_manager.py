@@ -293,6 +293,8 @@ class FAISSChunkManager:
         if source:
             try:
                 from smriti.database import Database
+                s = source.lower().strip()
+                source = {"twitter": "x", "tweets": "x", "tweet": "x"}.get(s, s)
                 db = Database()
                 mem_ids = {cid.rpartition(":chunk:")[0] for cid in id_to_chunk.values() if cid}
                 mems = db.get_memories_by_ids(sorted(mem_ids)) if mem_ids else []
