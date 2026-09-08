@@ -5,9 +5,30 @@ Dual mode:
   smriti-backend.exe --mcp    → stdio MCP server for AI agents
 """
 import sys
+from pathlib import Path
+
+
+def _ensure_ca_bundle() -> None:
+    """Point TLS at the bundled certifi store when frozen.
+
+    The stock Windows cert lookup can fail inside the PyInstaller bundle
+    (missing registry access / stripped stores), which surfaces as opaque
+    connection errors on every Gemini/Cohere/Groq call. Dev runs use the
+    normal system lookup untouched.
+    """
+    if not getattr(sys, "frozen", False):
+        return
+    import os
+    exe_dir = Path(sys.executable).resolve().parent
+    for cand in (exe_dir / "_internal" / "certifi" / "cacert.pem",
+                 exe_dir / "certifi" / "cacert.pem"):
+        if cand.exists():
+            os.environ.setdefault("SSL_CERT_FILE", str(cand))
+            return
 
 
 def main() -> None:
+    _ensure_ca_bundle()
     if "--mcp" in sys.argv:
         from smriti.mcp_server import mcp
         mcp.run(transport="stdio")

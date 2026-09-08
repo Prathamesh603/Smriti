@@ -14,6 +14,15 @@ from typing import List, Dict, Optional, Tuple
 
 from smriti.paths import data_dir
 
+# Shared flat-index glue (faiss when present, exact numpy fallback for slim
+# installs) lives in faiss_manager so both stores stay in lockstep.
+from smriti.faiss_manager import (
+    _new_index,
+    _supports_ids,
+    _read_index,
+    _write_index,
+)
+
 
 def _base_dir() -> Path:
     d = data_dir()
@@ -88,7 +97,8 @@ class FAISSChunkManager:
             self._provider = None
 
     def _load(self):
-        if os.path.exists(self.index_path) and os.path.exists(self.map_path):
+        np_path = self.index_path + ".npz"
+        if (os.path.exists(self.index_path) or os.path.exists(np_path)) and os.path.exists(self.map_path):
             try:
                 data = json.load(open(self.map_path, "r", encoding="utf-8"))
             except Exception:
@@ -102,13 +112,11 @@ class FAISSChunkManager:
                 # re-embed under the new ID scheme; Chroma is source of truth).
                 print("[smriti] legacy chunk map found; archiving for rebuild", file=sys.stderr)
                 self._archive()
-                import faiss  # noqa: F401
                 self.faiss_index = _new_index(self.dimension)
                 self._save()
                 return
             try:
-                import faiss
-                self.faiss_index = faiss.read_index(self.index_path)
+                self.faiss_index = _read_index(self.dimension, self.index_path, self.index_path + ".npz")
             except Exception as exc:
                 print(f"[smriti] chunk index unreadable, rebuilding: {exc}", file=sys.stderr)
                 self.faiss_index = _new_index(self.dimension)
@@ -125,7 +133,7 @@ class FAISSChunkManager:
                 self._next_id = 1
                 self._save()
                 return
-            if not _is_idmap(self.faiss_index):
+            if not _supports_ids(self.faiss_index):
                 print("[smriti] plain chunk index without IDMap; archiving", file=sys.stderr)
                 self._archive()
                 self.faiss_index = _new_index(self.dimension)
@@ -135,7 +143,6 @@ class FAISSChunkManager:
                 return
             self.id_to_chunk = {v: k for k, v in self.chunk_map.items()}
         else:
-            import faiss  # noqa: F401
             self.faiss_index = _new_index(self.dimension)
             self.chunk_map = {}
             self.id_to_chunk = {}
@@ -146,6 +153,9 @@ class FAISSChunkManager:
             try:
                 if os.path.exists(self.index_path):
                     os.replace(self.index_path, self.index_path + suffix)
+                np_path = self.index_path + ".npz"
+                if os.path.exists(np_path):
+                    os.replace(np_path, np_path + suffix)
                 if os.path.exists(self.map_path):
                     os.replace(self.map_path, self.map_path + suffix)
                 break
@@ -153,9 +163,8 @@ class FAISSChunkManager:
                 continue
 
     def _save(self):
-        import faiss
         try:
-            faiss.write_index(self.faiss_index, self.index_path)
+            _write_index(self.faiss_index, self.index_path, self.index_path + ".npz")
         except Exception as exc:
             print(f"[smriti] chunk index write failed: {exc}", file=sys.stderr)
             return
@@ -230,7 +239,7 @@ class FAISSChunkManager:
             if embeddings.shape[0] == 0 or embeddings.shape[1] != self.dimension:
                 return 0
             ids = np.array(range(self._next_id, self._next_id + len(chunk_ids)), dtype="int64")
-            if _is_idmap(self.faiss_index):
+            if _supports_ids(self.faiss_index):
                 self.faiss_index.add_with_ids(embeddings, ids)
             else:
                 self.faiss_index.add(embeddings)
@@ -337,7 +346,7 @@ class FAISSChunkManager:
         ids = [int(self.chunk_map[c]) for c in to_remove]
         try:
             import numpy as np
-            if _is_idmap(self.faiss_index):
+            if _supports_ids(self.faiss_index):
                 self.faiss_index.remove_ids(np.array(ids, dtype="int64"))
             else:
                 print("[smriti] plain chunk index remove; archiving", file=sys.stderr)

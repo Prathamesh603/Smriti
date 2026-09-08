@@ -21,6 +21,42 @@ from typing import List, Optional, Dict, Any
 from smriti.paths import backend_dir
 
 
+def _friendly_network_error(exc: Exception, host: str) -> str:
+    """Translate opaque socket errors into actionable messages."""
+    detail = str(exc) or type(exc).__name__
+    low = detail.lower()
+    if "getaddrinfo" in low or "11001" in detail or "name or service not known" in low or "nodename nor servname" in low:
+        return (f"Could not reach {host} (DNS lookup failed). Check your internet "
+                f"connection and retry. Detail: {detail}")
+    if "10054" in detail or "connection reset" in low or "forcibly closed" in low:
+        return (f"{host} closed the connection. This is usually a firewall, VPN or "
+                f"antivirus blocking smriti-backend.exe — allow it outbound access "
+                f"and retry. Detail: {detail}")
+    if "certificate" in low or "ssl" in low:
+        return (f"Secure connection to {host} failed. Update Windows root certificates "
+                f"and retry. Detail: {detail}")
+    if "timed out" in low or "timeout" in low:
+        return (f"{host} took too long to answer. Retry — cold starts can be slow. Detail: {detail}")
+    return f"Network error talking to {host}: {detail}"
+
+
+def _urlopen_retry(req: "urllib.request.Request", timeout: int = 30, tries: int = 3) -> bytes:
+    """GET-through transient socket failures; API (HTTP) errors fail fast."""
+    last: Optional[Exception] = None
+    for attempt in range(tries):
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return resp.read()
+        except urllib.error.HTTPError:
+            raise
+        except Exception as exc:
+            last = exc
+            if attempt < tries - 1:
+                time.sleep(1.0 * (attempt + 1))
+    assert last is not None
+    raise last
+
+
 # ---------------------------------------------------------------------------
 # Provider metadata
 # ---------------------------------------------------------------------------
@@ -185,8 +221,7 @@ class GeminiProvider(EmbeddingProvider):
             method="POST",
         )
         try:
-            with urllib.request.urlopen(req, timeout=30) as resp:
-                body = json.loads(resp.read().decode())
+            body = json.loads(_urlopen_retry(req, timeout=30).decode())
             values = body["embedding"]["values"]
             return self._normalize(values)
         except urllib.error.HTTPError as e:
@@ -198,6 +233,10 @@ class GeminiProvider(EmbeddingProvider):
             except (json.JSONDecodeError, AttributeError):
                 pass
             raise RuntimeError(f"Gemini API error (HTTP {e.code}): {e.reason}")
+        except Exception as e:
+            if isinstance(e, RuntimeError):
+                raise
+            raise RuntimeError(f"Gemini API error: {_friendly_network_error(e, 'Google')}")
 
     def embed_batch(self, texts: List[str]) -> List[List[float]]:
         results = []
@@ -246,8 +285,10 @@ class CohereProvider(EmbeddingProvider):
             },
             method="POST",
         )
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            body = json.loads(resp.read().decode())
+        try:
+            body = json.loads(_urlopen_retry(req, timeout=30).decode())
+        except Exception as e:
+            raise RuntimeError(f"Cohere API error: {_friendly_network_error(e, 'Cohere')}")
         values = body["embeddings"][0]
         return self._normalize(values)
 
@@ -267,8 +308,10 @@ class CohereProvider(EmbeddingProvider):
             },
             method="POST",
         )
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            body = json.loads(resp.read().decode())
+        try:
+            body = json.loads(_urlopen_retry(req, timeout=30).decode())
+        except Exception as e:
+            raise RuntimeError(f"Cohere API error: {_friendly_network_error(e, 'Cohere')}")
         return [self._normalize(v) for v in body["embeddings"]]
 
     def validate(self) -> bool:
@@ -580,3 +623,40 @@ def get_provider_by_id(provider_id: str) -> Optional[ProviderInfo]:
         if p.id == provider_id:
             return p
     return None
+
+
+def _module_available(name: str) -> bool:
+    import importlib.util
+    try:
+        return importlib.util.find_spec(name) is not None
+    except Exception:
+        return False
+
+
+def describe_providers() -> List[Dict[str, Any]]:
+    """Availability info per provider so the UI can grey out dead options
+    instead of letting users click into errors."""
+    from smriti.paths import is_frozen
+    frozen = is_frozen()
+    local_ok = _module_available("torch") and _module_available("sentence_transformers")
+    try:
+        ollama_ok = OllamaProvider.is_running()
+    except Exception:
+        ollama_ok = False
+    out = []
+    for p in AVAILABLE_PROVIDERS:
+        d = p.to_dict()
+        if p.id == "local":
+            d["available"] = local_ok
+            d["unavailable_reason"] = None if local_ok else (
+                "Not included in this install — needs the full build with torch."
+                if frozen else "Needs: pip install torch sentence-transformers")
+        elif p.id == "ollama":
+            d["available"] = ollama_ok
+            d["unavailable_reason"] = None if ollama_ok else (
+                "Ollama isn't running. Install it, then pull the nomic-embed-text model.")
+        else:
+            d["available"] = True
+            d["unavailable_reason"] = None
+        out.append(d)
+    return out

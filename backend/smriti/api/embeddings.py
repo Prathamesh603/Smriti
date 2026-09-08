@@ -23,7 +23,9 @@ def embedding_status():
         _load_provider_config,
         _get_provider_name,
         get_provider_by_id,
+        describe_providers,
     )
+    from smriti.paths import is_frozen
 
     config = _load_provider_config()
     embedding = config.get("embedding", {})
@@ -50,6 +52,8 @@ def embedding_status():
         "working": working,
         "error": error,
         "provider_info": info.to_dict() if info else None,
+        "providers": describe_providers(),
+        "frozen": is_frozen(),
     }
 
 
@@ -68,6 +72,15 @@ def embedding_config(req: EmbeddingConfigRequest):
         raise HTTPException(status_code=400, detail=f"Unknown provider: {req.provider}")
 
     api_key = req.api_key or _get_provider_api_key(provider_id)
+
+    # Reject options that cannot work here before burning a validation call.
+    from smriti.embedding_provider import describe_providers
+    for _p in describe_providers():
+        if _p["id"] == provider_id and not _p.get("available", True):
+            raise HTTPException(
+                status_code=400,
+                detail=_p.get("unavailable_reason") or f"{info.name} is not available.",
+            )
 
     # Validate API key if required
     if info.requires_api_key and not api_key:
@@ -184,6 +197,13 @@ def embedding_ollama_pull(req: EmbeddingPullModelRequest):
 @router.post("/api/embedding/install-local")
 def embedding_install_local(req: EmbeddingInstallLocalRequest):
     """Install torch and sentence-transformers for local embedding."""
+    from smriti.paths import is_frozen as _is_frozen
+    if _is_frozen():
+        raise HTTPException(
+            status_code=400,
+            detail="Not available in the installed app — it has no Python. "
+                   "Local embeddings need the full build; use Gemini or Cohere instead.",
+        )
     try:
         import subprocess
         result = subprocess.run(

@@ -10,7 +10,7 @@ import {
   RefreshCw,
   Trash2,
   AlertCircle,
-  Settings,
+  Search,
   Eye,
   EyeOff,
   Save,
@@ -107,13 +107,6 @@ const inputStyle: React.CSSProperties = {
   transition: 'border-color 0.15s ease',
 };
 
-const AVAILABLE_PROVIDERS = [
-  { id: 'gemini', name: 'Google Gemini', type: 'api' },
-  { id: 'cohere', name: 'Cohere', type: 'api' },
-  { id: 'ollama', name: 'Ollama (Local)', type: 'local' },
-  { id: 'local', name: 'Local Model (torch)', type: 'local' },
-];
-
 export const SettingsView: React.FC = () => {
   const [activeSection, setActiveSection] = useState<'api' | 'agents' | 'embedding' | 'rag' | 'extension'>('api');
 
@@ -123,7 +116,19 @@ export const SettingsView: React.FC = () => {
   const [keyState, setKeyState] = useState<'idle' | 'saving' | 'error' | 'success'>('idle');
   const [keyError, setKeyError] = useState('');
 
-  // Embedding state
+  // Embedding state — single unified card (pick → optional key → save).
+  interface EmbeddingProviderMeta {
+    id: string;
+    name: string;
+    description: string;
+    dimension: number;
+    requires_api_key: boolean;
+    requires_download: boolean;
+    api_key_docs_url: string;
+    install_command: string;
+    available: boolean;
+    unavailable_reason: string | null;
+  }
   interface EmbeddingStatus {
     provider: string;
     model: string;
@@ -132,21 +137,18 @@ export const SettingsView: React.FC = () => {
     working: boolean;
     error: string | null;
     provider_info: any;
+    providers: EmbeddingProviderMeta[];
+    frozen: boolean;
   }
   const [embStatus, setEmbStatus] = useState<EmbeddingStatus | null>(null);
   const [embLoading, setEmbLoading] = useState(true);
   const [embProvider, setEmbProvider] = useState('');
   const [embApiKey, setEmbApiKey] = useState('');
   const [embApiUrl, setEmbApiUrl] = useState('');
-  const [embKeyState, setEmbKeyState] = useState<'idle' | 'validating' | 'saving' | 'error' | 'success'>('idle');
+  const [embKeyState, setEmbKeyState] = useState<'idle' | 'saving' | 'error' | 'success'>('idle');
   const [embKeyError, setEmbKeyError] = useState('');
-  const [embSwitching, setEmbSwitching] = useState(false);
+  const [embSavedMsg, setEmbSavedMsg] = useState('');
   const [ollamaPulling, setOllamaPulling] = useState(false);
-  const [localInstalling, setLocalInstalling] = useState(false);
-  const [showSetupWizard, setShowSetupWizard] = useState(false);
-  const [selectedProvider, setSelectedProvider] = useState('');
-  const [setupStep, setSetupStep] = useState<'choose' | 'configure' | 'done'>('choose');
-  const [setupError, setSetupError] = useState('');
 
   // RAG index state (memories total vs chunk-indexed)
   interface RagBackfill {
@@ -235,24 +237,7 @@ export const SettingsView: React.FC = () => {
 
   useEffect(() => {
     if (activeSection === 'embedding') {
-      setEmbLoading(true);
-      fetch(`${API_BASE}/api/embedding/status`)
-        .then((r) => r.json())
-        .then((s) => {
-          setEmbStatus(s);
-          setEmbProvider(s.provider);
-          setEmbApiKey('');
-          setEmbApiUrl(s.provider_info?.install_command ? '' : '');
-          setEmbLoading(false);
-          // Show wizard only on first run (no provider or default "none")
-          if (!s.provider || s.provider === 'none' || s.provider === 'gemini') {
-            setShowSetupWizard(true);
-          }
-        })
-        .catch(() => {
-          setEmbLoading(false);
-          setShowSetupWizard(true);
-        });
+      refreshEmbStatus();
       fetchRagStatus();
     }
     if (activeSection === 'rag') {
@@ -360,33 +345,37 @@ export const SettingsView: React.FC = () => {
     });
   };
 
-  // ── Embedding handlers ──
+  // ── Embedding handlers: one flow — pick, optionally key, save (validates server-side) ──
 
-  const validateEmbeddingKey = async () => {
-    setEmbKeyState('validating');
-    setEmbKeyError('');
+  const refreshEmbStatus = async () => {
+    setEmbLoading(true);
     try {
-      const res = await fetch(`${API_BASE}/api/embedding/validate`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          provider: embProvider,
-          api_key: embApiKey || null,
-          api_url: embApiUrl || null,
-        }),
-      });
-      const data = await res.json();
-      if (!data.ok) throw new Error(data.error || 'Validation failed');
-      setEmbKeyState('success');
-    } catch (err: any) {
-      setEmbKeyState('error');
-      setEmbKeyError(err.message || 'Validation failed');
+      const res = await fetch(`${API_BASE}/api/embedding/status`);
+      const s = await res.json();
+      setEmbStatus(s);
+      // Draft follows the saved provider; typing a key never disturbs it.
+      setEmbProvider((draft) => draft || s.provider || 'none');
+      setEmbApiKey('');
+    } catch {
+      setEmbStatus(null);
+    } finally {
+      setEmbLoading(false);
     }
   };
 
+  const pickEmbProvider = (providerId: string) => {
+    setEmbProvider(providerId);
+    setEmbApiKey('');
+    setEmbKeyState('idle');
+    setEmbKeyError('');
+    setEmbSavedMsg('');
+  };
+
   const saveEmbeddingConfig = async () => {
+    if (embKeyState === 'saving' || ollamaPulling) return; // no double-submit
     setEmbKeyState('saving');
     setEmbKeyError('');
+    setEmbSavedMsg('');
     try {
       const res = await fetch(`${API_BASE}/api/embedding/config`, {
         method: 'POST',
@@ -400,6 +389,7 @@ export const SettingsView: React.FC = () => {
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || 'Failed to save config');
       setEmbKeyState('success');
+      setEmbSavedMsg(`${data.model || embProvider} is on — key checked and saved.`);
       try {
         await fetch(`${API_BASE}/api/setup/complete`, {
           method: 'POST',
@@ -407,10 +397,7 @@ export const SettingsView: React.FC = () => {
           body: JSON.stringify({ step: 'embedding' }),
         });
       } catch {}
-      // Refresh status
-      const statusRes = await fetch(`${API_BASE}/api/embedding/status`);
-      const statusData = await statusRes.json();
-      setEmbStatus(statusData);
+      await refreshEmbStatus();
       await fetchRagStatus();
     } catch (err: any) {
       setEmbKeyState('error');
@@ -418,18 +405,10 @@ export const SettingsView: React.FC = () => {
     }
   };
 
-  const switchProvider = async (providerId: string) => {
-    setEmbSwitching(true);
-    setEmbProvider(providerId);
-    setEmbApiKey('');
-    setEmbApiUrl('');
-    setEmbKeyState('idle');
-    setEmbKeyError('');
-    setEmbSwitching(false);
-  };
-
-  const pullOllamaModel = async () => {
+  const pickOllamaPull = async () => {
+    if (ollamaPulling || embKeyState === 'saving') return;
     setOllamaPulling(true);
+    setEmbKeyError('');
     try {
       const res = await fetch(`${API_BASE}/api/embedding/ollama-pull`, {
         method: 'POST',
@@ -448,26 +427,6 @@ export const SettingsView: React.FC = () => {
     }
   };
 
-  const installLocalModel = async () => {
-    setLocalInstalling(true);
-    try {
-      const res = await fetch(`${API_BASE}/api/embedding/install-local`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({}),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || 'Installation failed');
-      // Save config after install
-      await saveEmbeddingConfig();
-    } catch (err: any) {
-      setEmbKeyError(err.message || 'Installation failed');
-      setEmbKeyState('error');
-    } finally {
-      setLocalInstalling(false);
-    }
-  };
-
   // ── RAG index handlers ──
 
   const fetchRagStatus = async () => {
@@ -479,6 +438,8 @@ export const SettingsView: React.FC = () => {
 
   const startBackfill = async (force: boolean) => {
     if (force && !window.confirm('Re-embed every memory? This can take several minutes.')) return;
+    if (ragStarting) return; // second click while the first is in flight
+    setRagStarting(true);
     setRagError('');
     try {
       const res = await fetch(`${API_BASE}/api/rag/backfill`, {
@@ -491,6 +452,8 @@ export const SettingsView: React.FC = () => {
       await fetchRagStatus();
     } catch (err: any) {
       setRagError(err.message || 'Could not start backfill');
+    } finally {
+      setRagStarting(false);
     }
   };
 
@@ -510,6 +473,7 @@ export const SettingsView: React.FC = () => {
   const [ragTestResults, setRagTestResults] = useState<RagTestResult[] | null>(null);
   const [ragTestNote, setRagTestNote] = useState('');
   const [ragTesting, setRagTesting] = useState(false);
+  const [ragStarting, setRagStarting] = useState(false);
 
   const runRagTest = async () => {
     const q = ragQuery.trim();
@@ -534,67 +498,7 @@ export const SettingsView: React.FC = () => {
     }
   };
 
-  // Setup wizard handlers
-  const startSetup = (providerId: string) => {
-    setSelectedProvider(providerId);
-    setEmbProvider(providerId);
-    setEmbApiKey('');
-    setEmbApiUrl('');
-    setEmbKeyError('');
-    setSetupStep('configure');
-  };
-
-  const completeSetup = async () => {
-    try {
-      // "skip" means no embedding provider — just save provider="none"
-      if (selectedProvider === 'skip') {
-        const res = await fetch(`${API_BASE}/api/embedding/config`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ provider: 'none' }),
-        });
-        if (!res.ok) throw new Error('Failed to save config');
-        const statusRes = await fetch(`${API_BASE}/api/embedding/status`);
-        const statusData = await statusRes.json();
-        setEmbStatus(statusData);
-        setShowSetupWizard(false);
-        setSetupStep('done');
-        return;
-      }
-      
-      const res = await fetch(`${API_BASE}/api/embedding/config`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          provider: selectedProvider,
-          api_key: embApiKey || null,
-          api_url: embApiUrl || null,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || 'Failed to configure');
-      
-      if (selectedProvider === 'ollama') {
-        await pullOllamaModel();
-      } else if (selectedProvider === 'local') {
-        await installLocalModel();
-      } else {
-        await saveEmbeddingConfig();
-      }
-      
-      setShowSetupWizard(false);
-      setSetupStep('done');
-      try {
-        await fetch(`${API_BASE}/api/setup/complete`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ step: 'embedding' }),
-        });
-      } catch {}
-    } catch (err: any) {
-      setSetupError(err.message || 'Setup failed');
-    }
-  };
+  // (The old two-step setup wizard folded into the single card below.)
 
   const navItems = [
     { id: 'api' as const, label: 'API Key', icon: KeyRound },
@@ -934,173 +838,10 @@ export const SettingsView: React.FC = () => {
               </p>
             </div>
 
-            {/* Setup Wizard */}
-            {showSetupWizard && (
-              <div style={cardStyle}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '14px' }}>
-                  <div style={{
-                    width: 32, height: 32, borderRadius: 8,
-                    background: 'var(--accent-soft)',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    color: 'var(--accent-strong)',
-                  }}>
-                    <Settings size={16} />
-                  </div>
-                  <div>
-                    <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>Setup Embedding Provider</div>
-                    <div style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>Choose your preferred embedding source</div>
-                  </div>
-                </div>
+            {/* Unified semantic-search card (replaces the old two-step wizard) */}
 
-                {setupStep === 'choose' && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                    {[
-                      { id: 'skip', name: 'Skip (keyword search only)', desc: 'No embeddings — search works with keyword matching only. You can enable RAG later.', key: false, docs: '', install: '' },
-                      { id: 'gemini', name: 'Google Gemini', desc: 'Free tier — 15 requests/min, no GPU needed', key: true, docs: 'https://aistudio.google.com/apikey', install: '' },
-                      { id: 'cohere', name: 'Cohere', desc: 'Free tier — 1,000 requests/month, no GPU needed', key: true, docs: 'https://dashboard.cohere.com/api-keys', install: '' },
-                      { id: 'ollama', name: 'Ollama (Local)', desc: 'Free, offline — runs on CPU. Requires Ollama installed.', key: false, docs: '', install: 'winget install Ollama.Ollama' },
-                      { id: 'local', name: 'Local Model (torch)', desc: 'Free, offline — requires ~2GB download of torch/transformers.', key: false, docs: '', install: 'pip install torch sentence-transformers' },
-                    ].map((p) => (
-                      <label
-                        key={p.id}
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '10px',
-                          padding: '12px',
-                          borderRadius: '8px',
-                          cursor: 'pointer',
-                          background: embProvider === p.id ? 'var(--accent-soft)' : 'var(--bg-inset)',
-                          border: `1px solid ${embProvider === p.id ? 'var(--accent-border)' : 'var(--border-subtle)'}`,
-                          transition: 'all 0.15s ease',
-                        }}
-                        onClick={() => { setSelectedProvider(p.id); setEmbProvider(p.id); setEmbApiKey(''); setEmbApiUrl(''); setEmbKeyError(''); }}
-                      >
-                        <input
-                          type="radio"
-                          checked={embProvider === p.id}
-                          onChange={() => {}}
-                          style={{ accentColor: 'var(--accent-solid)', width: 15, height: 15 }}
-                        />
-                        <div style={{ flex: 1 }}>
-                          <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>{p.name}</div>
-                          <div style={{ fontSize: '11px', color: 'var(--text-tertiary)', marginTop: '2px' }}>{p.desc}</div>
-                          {p.key && p.docs && (
-                            <div style={{ fontSize: '10px', color: 'var(--text-tertiary)', marginTop: '2px' }}>
-                              Get key: <a href={p.docs} target="_blank" rel="noreferrer" style={{ color: 'var(--accent-strong)', textDecoration: 'none' }}>{p.docs}</a>
-                            </div>
-                          )}
-                          {p.install && (
-                            <div style={{ fontSize: '10px', color: 'var(--text-tertiary)', marginTop: '2px', fontFamily: 'var(--font-mono)' }}>
-                              {p.install}
-                            </div>
-                          )}
-                        </div>
-                      </label>
-                    ))}
-                    <button
-                      onClick={() => setSetupStep('configure')}
-                      disabled={!selectedProvider}
-                      style={{
-                        ...btnPrimary,
-                        opacity: !selectedProvider ? 0.5 : 1,
-                        cursor: !selectedProvider ? 'not-allowed' : 'pointer',
-                        marginTop: '8px',
-                      }}
-                    >
-                      Continue
-                    </button>
-                  </div>
-                )}
-
-                {setupStep === 'configure' && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                    <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-primary)' }}>
-                      Configure {embProvider === 'gemini' ? 'Google Gemini' : embProvider === 'cohere' ? 'Cohere' : embProvider === 'ollama' ? 'Ollama' : 'Local Model'}
-                    </div>
-
-                    {(selectedProvider === 'gemini' || selectedProvider === 'cohere') && (
-                      <div style={{ position: 'relative' }}>
-                        <input
-                          type={showKey ? 'text' : 'password'}
-                          value={embApiKey}
-                          onChange={(e) => { setEmbApiKey(e.target.value); setEmbKeyState('idle'); }}
-                          placeholder={selectedProvider === 'gemini' ? 'AIza...' : 'cst-...'}
-                          style={{ ...inputStyle, paddingRight: '80px' }}
-                        />
-                        <button
-                          onClick={() => setShowKey((s) => !s)}
-                          style={{
-                            position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)',
-                            background: 'transparent', border: 'none', color: 'var(--text-tertiary)',
-                            fontSize: '11px', cursor: 'pointer', fontWeight: 600,
-                            display: 'flex', alignItems: 'center', gap: '4px',
-                          }}
-                        >
-                          {showKey ? <EyeOff size={13} /> : <Eye size={13} />}
-                          {showKey ? 'HIDE' : 'SHOW'}
-                        </button>
-                      </div>
-                    )}
-
-                    {selectedProvider === 'ollama' && (
-                      <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
-                        Ollama should be running at <code style={{ background: 'var(--bg-inset)', padding: '2px 6px', borderRadius: '4px' }}>http://localhost:11434</code>
-                      </div>
-                    )}
-
-                    {selectedProvider === 'local' && (
-                      <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
-                        This will download ~2GB of packages (torch, transformers, sentence-transformers). Continue?
-                      </div>
-                    )}
-
-                    {embKeyError && (
-                      <div style={{
-                        padding: '10px 12px', borderRadius: '8px',
-                        background: 'color-mix(in srgb, var(--danger) 10%, transparent)',
-                        border: '1px solid color-mix(in srgb, var(--danger) 28%, transparent)',
-                        color: 'var(--danger)', fontSize: '12px',
-                        display: 'flex', alignItems: 'center', gap: '8px',
-                      }}>
-                        <AlertCircle size={14} />
-                        {embKeyError}
-                      </div>
-                    )}
-
-                    <div style={{ display: 'flex', gap: '8px' }}>
-                      <button
-                        onClick={setupStep === 'configure' ? completeSetup : () => setSetupStep('choose')}
-                        disabled={embKeyState === 'saving' || localInstalling || ollamaPulling}
-                        style={{
-                          ...btnPrimary,
-                          opacity: embKeyState === 'saving' || localInstalling || ollamaPulling ? 0.5 : 1,
-                          cursor: embKeyState === 'saving' || localInstalling || ollamaPulling ? 'not-allowed' : 'pointer',
-                        }}
-                      >
-                        {(embKeyState === 'saving' || localInstalling || ollamaPulling) ? (
-                          <Loader2 size={14} className="spin" />
-                        ) : setupStep === 'configure' ? (
-                          <Save size={14} />
-                        ) : (
-                          <RefreshCw size={14} />
-                        )}
-                        {(embKeyState === 'saving' || localInstalling || ollamaPulling) ? 'Installing...' : setupStep === 'configure' ? 'Save & Install' : 'Back'}
-                      </button>
-                      <button
-                        onClick={() => { setShowSetupWizard(false); setSetupStep('choose'); }}
-                        style={btnGhost}
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Current Config */}
-            {!showSetupWizard && (
+            {/* Unified semantic-search card */}
+            {
               <div style={cardStyle}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '14px' }}>
                   <div style={{
@@ -1112,9 +853,9 @@ export const SettingsView: React.FC = () => {
                     <Globe size={16} />
                   </div>
                   <div>
-                    <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>Current Provider</div>
+                    <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>Semantic search</div>
                     <div style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>
-                      {embLoading ? 'Loading...' : `${embStatus?.provider || 'Not configured'} · ${embStatus?.dimension || 0} dimensions`}
+                      {embLoading ? 'Loading…' : embStatus ? `${embStatus.provider === 'none' ? 'Off' : (embStatus.providers?.find((p) => p.id === embStatus.provider)?.name || embStatus.provider)} · ${embStatus.provider === 'none' ? 'keyword search only' : `${embStatus.dimension} dimensions`}` : 'Backend unreachable'}
                     </div>
                   </div>
                 </div>
@@ -1125,61 +866,206 @@ export const SettingsView: React.FC = () => {
                   </div>
                 ) : embStatus ? (
                   <>
-                    <div style={{ display: 'flex', gap: '8px', marginBottom: '12px', flexWrap: 'wrap' }}>
-                      {embStatus.provider === 'none' ? (
-                        <span style={{
-                          padding: '4px 10px', borderRadius: '6px', fontSize: '11px', fontWeight: 600,
-                          background: 'color-mix(in srgb, var(--text-tertiary) 15%, transparent)',
-                          color: 'var(--text-tertiary)',
-                        }}>
-                          RAG: Disabled (keyword search only)
-                        </span>
-                      ) : (
-                        <span style={{
-                          padding: '4px 10px', borderRadius: '6px', fontSize: '11px', fontWeight: 600,
-                          background: embStatus.working ? 'color-mix(in srgb, var(--success) 15%, transparent)' : 'color-mix(in srgb, var(--danger) 15%, transparent)',
-                          color: embStatus.working ? 'var(--success)' : 'var(--danger)',
-                        }}>
-                          {embStatus.working ? '✅ Working' : '❌ Not working'}
-                        </span>
-                      )}
-                      <span style={{
-                        padding: '4px 10px', borderRadius: '6px', fontSize: '11px', fontWeight: 600,
-                        background: embStatus.semantic_search_enabled ? 'color-mix(in srgb, var(--accent) 15%, transparent)' : 'var(--bg-inset)',
-                        color: embStatus.semantic_search_enabled ? 'var(--accent-strong)' : 'var(--text-tertiary)',
-                      }}>
-                        {embStatus.semantic_search_enabled ? 'Semantic Search: On' : 'Semantic Search: Off'}
-                      </span>
-                    </div>
-
-                    {embStatus.provider === 'none' && (
+                    {/* Single status line — never contradicts itself */}
+                    {embStatus.provider === 'none' ? (
                       <div style={{
                         padding: '10px 12px', borderRadius: '8px',
-                        background: 'color-mix(in srgb, var(--accent) 8%, transparent)',
-                        border: '1px solid var(--accent-border)',
-                        color: 'var(--accent-strong)', fontSize: '12px',
-                        marginBottom: '12px',
+                        background: 'var(--bg-inset)', border: '1px solid var(--border-subtle)',
+                        color: 'var(--text-secondary)', fontSize: '12px', marginBottom: '14px',
                         display: 'flex', alignItems: 'center', gap: '8px',
                       }}>
-                        <AlertCircle size={14} />
-                        RAG is not set up. Search uses keyword matching only. AI agents using MCP will fall back to keyword search for memory retrieval.
-                        Add an embedding provider below to enable semantic search and hybrid RAG retrieval.
+                        <Search size={14} style={{ flexShrink: 0 }} />
+                        Keyword search only. Pick a provider below to search by meaning.
                       </div>
-                    )}
-
-                    {embStatus.provider !== 'none' && embStatus.provider !== 'skip' && embStatus.semantic_search_enabled && (
+                    ) : embStatus.working ? (
                       <div style={{
                         padding: '10px 12px', borderRadius: '8px',
                         background: 'color-mix(in srgb, var(--success) 8%, transparent)',
                         border: '1px solid color-mix(in srgb, var(--success) 28%, transparent)',
-                        color: 'var(--success)', fontSize: '12px',
-                        marginBottom: '12px',
+                        color: 'var(--success)', fontSize: '12px', marginBottom: '14px',
                         display: 'flex', alignItems: 'center', gap: '8px',
                       }}>
-                        <Check size={14} />
-                        Hybrid search is active. Memories are embedded and searchable by meaning. AI agents using MCP can retrieve detailed content via RAG.
+                        <Check size={14} style={{ flexShrink: 0 }} />
+                        {(embStatus.providers?.find((p) => p.id === embStatus.provider)?.name || embStatus.provider)} is working — new memories are embedded automatically.
+                      </div>
+                    ) : (
+                      <div style={{
+                        padding: '10px 12px', borderRadius: '8px',
+                        background: 'color-mix(in srgb, var(--danger) 10%, transparent)',
+                        border: '1px solid color-mix(in srgb, var(--danger) 28%, transparent)',
+                        color: 'var(--danger)', fontSize: '12px', marginBottom: '14px',
+                        display: 'flex', alignItems: 'flex-start', gap: '8px',
+                      }}>
+                        <AlertCircle size={14} style={{ flexShrink: 0, marginTop: '1px' }} />
+                        <span>
+                          {(embStatus.providers?.find((p) => p.id === embStatus.provider)?.name || embStatus.provider)} isn&apos;t working.
+                          {embStatus.error ? ` ${embStatus.error}` : ' Pick another provider or check the key below.'}
+                        </span>
                       </div>
                     )}
+
+                    {/* Provider picker — availability comes from the backend */}
+                    <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-tertiary)', marginBottom: '8px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                      Provider
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '14px' }}>
+                      {(embStatus.providers || []).map((p) => {
+                        const isDraft = embProvider === p.id;
+                        const isSaved = embStatus.provider === p.id;
+                        const busy = embKeyState === 'saving' || ollamaPulling;
+                        const disabled = !p.available || busy;
+                        return (
+                          <button
+                            key={p.id}
+                            disabled={disabled}
+                            onClick={() => pickEmbProvider(p.id)}
+                            style={{
+                              display: 'flex', alignItems: 'center', gap: '10px',
+                              padding: '12px', borderRadius: '8px', width: '100%',
+                              cursor: disabled ? 'not-allowed' : 'pointer',
+                              background: isDraft ? 'var(--accent-soft)' : 'var(--bg-inset)',
+                              border: `1px solid ${isDraft ? 'var(--accent-border)' : 'var(--border-subtle)'}`,
+                              opacity: !p.available ? 0.55 : 1,
+                              fontFamily: 'inherit', textAlign: 'left',
+                              transition: 'all 0.15s ease',
+                            }}
+                          >
+                            <input
+                              type="radio"
+                              checked={isDraft}
+                              onChange={() => {}}
+                              disabled={disabled}
+                              style={{ accentColor: 'var(--accent-solid)', width: 15, height: 15, flexShrink: 0 }}
+                            />
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>
+                                {p.name}
+                                {isSaved && <span style={{ color: 'var(--success)', fontWeight: 600 }}> · in use</span>}
+                              </div>
+                              <div style={{ fontSize: '11px', color: 'var(--text-tertiary)', marginTop: '2px' }}>
+                                {p.id === 'none' ? 'Keyword search only' : `${p.description} · ${p.dimension} dims`}
+                              </div>
+                              {!p.available && p.unavailable_reason && (
+                                <div style={{ fontSize: '11px', color: 'var(--danger)', marginTop: '4px' }}>
+                                  {p.unavailable_reason}
+                                </div>
+                              )}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Per-provider extras */}
+                    {(() => {
+                      const draft = (embStatus.providers || []).find((p) => p.id === embProvider);
+                      if (!draft) return null;
+                      if (draft.requires_api_key) {
+                        return (
+                          <div style={{ marginBottom: '12px' }}>
+                            <div style={{ position: 'relative', marginBottom: '8px' }}>
+                              <input
+                                type={showKey ? 'text' : 'password'}
+                                value={embApiKey}
+                                onChange={(e) => { setEmbApiKey(e.target.value); setEmbKeyState('idle'); setEmbKeyError(''); setEmbSavedMsg(''); }}
+                                placeholder={embProvider === 'gemini' ? 'AIza...' : 'Enter API key'}
+                                style={{ ...inputStyle, paddingRight: '80px' }}
+                              />
+                              <button
+                                onClick={() => setShowKey((s) => !s)}
+                                style={{
+                                  position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)',
+                                  background: 'transparent', border: 'none', color: 'var(--text-tertiary)',
+                                  fontSize: '11px', cursor: 'pointer', fontWeight: 600,
+                                  display: 'flex', alignItems: 'center', gap: '4px',
+                                }}
+                              >
+                                {showKey ? <EyeOff size={13} /> : <Eye size={13} />}
+                                {showKey ? 'HIDE' : 'SHOW'}
+                              </button>
+                            </div>
+                            {draft.api_key_docs_url && (
+                              <button
+                                onClick={() => openExternal(draft.api_key_docs_url)}
+                                style={{ background: 'transparent', border: 'none', padding: 0, color: 'var(--accent-strong)', fontSize: '12px', cursor: 'pointer', fontWeight: 500 }}
+                              >
+                                Get a free key ↗
+                              </button>
+                            )}
+                          </div>
+                        );
+                      }
+                      if (embProvider === 'ollama') {
+                        return (
+                          <div style={{ marginBottom: '12px' }}>
+                            <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '8px' }}>
+                              Ollama must be running locally with the <code style={{ background: 'var(--bg-inset)', padding: '2px 6px', borderRadius: '4px' }}>nomic-embed-text</code> model.
+                            </div>
+                            <button
+                              onClick={pickOllamaPull}
+                              disabled={ollamaPulling || embKeyState === 'saving'}
+                              style={{ ...btnGhost, opacity: ollamaPulling || embKeyState === 'saving' ? 0.5 : 1 }}
+                            >
+                              {ollamaPulling ? <Loader2 size={13} className="spin" /> : <RefreshCw size={13} />}
+                              {ollamaPulling ? 'Downloading model…' : 'Download model & enable'}
+                            </button>
+                          </div>
+                        );
+                      }
+                      if (embProvider === 'none') {
+                        return (
+                          <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '12px' }}>
+                            Search will use keywords only. You can switch back anytime.
+                          </div>
+                        );
+                      }
+                      return null;
+                    })()}
+
+                    {/* Single feedback line */}
+                    {embKeyError && (
+                      <div style={{
+                        padding: '10px 12px', borderRadius: '8px',
+                        background: 'color-mix(in srgb, var(--danger) 10%, transparent)',
+                        border: '1px solid color-mix(in srgb, var(--danger) 28%, transparent)',
+                        color: 'var(--danger)', fontSize: '12px', marginBottom: '12px',
+                        display: 'flex', alignItems: 'flex-start', gap: '8px',
+                      }}>
+                        <AlertCircle size={14} style={{ flexShrink: 0, marginTop: '1px' }} />
+                        <span>{embKeyError}</span>
+                      </div>
+                    )}
+                    {embSavedMsg && !embKeyError && (
+                      <div style={{
+                        padding: '10px 12px', borderRadius: '8px',
+                        background: 'color-mix(in srgb, var(--success) 10%, transparent)',
+                        border: '1px solid color-mix(in srgb, var(--success) 28%, transparent)',
+                        color: 'var(--success)', fontSize: '12px', marginBottom: '12px',
+                        display: 'flex', alignItems: 'center', gap: '8px',
+                      }}>
+                        <Check size={14} style={{ flexShrink: 0 }} />
+                        <span>{embSavedMsg}</span>
+                      </div>
+                    )}
+
+                    {/* One save button — validates server-side, always shows busy */}
+                    {(() => {
+                      const busy = embKeyState === 'saving' || ollamaPulling;
+                      const draft = (embStatus.providers || []).find((p) => p.id === embProvider);
+                      const needsKey = !!draft?.requires_api_key;
+                      const canSave = !!draft && draft.available && !busy && (!needsKey || !!embApiKey.trim());
+                      const label = busy ? 'Working…' : needsKey ? 'Save & enable' : embProvider === 'none' ? 'Turn off semantic search' : `Use ${draft?.name || 'provider'}`;
+                      return (
+                        <button
+                          onClick={saveEmbeddingConfig}
+                          disabled={!canSave}
+                          style={{ ...btnPrimary, opacity: canSave ? 1 : 0.5, cursor: canSave ? 'pointer' : 'not-allowed', width: '100%', justifyContent: 'center' }}
+                        >
+                          {busy ? <Loader2 size={14} className="spin" /> : <Save size={14} />}
+                          {label}
+                        </button>
+                      );
+                    })()}
 
                     {/* RAG lives in its own section now — slim pointer only */}
                     {embStatus.provider !== 'none' && (
@@ -1187,7 +1073,7 @@ export const SettingsView: React.FC = () => {
                         onClick={() => setActiveSection('rag')}
                         style={{
                           ...btnGhost, width: '100%', justifyContent: 'flex-start',
-                          marginBottom: '12px',
+                          marginTop: '12px',
                         }}
                       >
                         <Database size={13} />
@@ -1196,164 +1082,14 @@ export const SettingsView: React.FC = () => {
                           : 'RAG index status →'}
                       </button>
                     )}
-
-                    {embStatus.error && (
-                      <div style={{
-                        padding: '10px 12px', borderRadius: '8px',
-                        background: 'color-mix(in srgb, var(--danger) 10%, transparent)',
-                        border: '1px solid color-mix(in srgb, var(--danger) 28%, transparent)',
-                        color: 'var(--danger)', fontSize: '12px',
-                        marginBottom: '12px',
-                      }}>
-                        <AlertCircle size={14} style={{ marginRight: '6px', display: 'inline' }} />
-                        {embStatus.error}
-                      </div>
-                    )}
-
-                    {(embProvider === 'gemini' || embProvider === 'cohere') && (
-                      <div style={{ position: 'relative', marginBottom: '12px' }}>
-                        <input
-                          type={showKey ? 'text' : 'password'}
-                          value={embApiKey}
-                          onChange={(e) => { setEmbApiKey(e.target.value); setEmbKeyState('idle'); }}
-                          placeholder="Enter API key"
-                          style={{ ...inputStyle, paddingRight: '80px' }}
-                        />
-                        <button
-                          onClick={() => setShowKey((s) => !s)}
-                          style={{
-                            position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)',
-                            background: 'transparent', border: 'none', color: 'var(--text-tertiary)',
-                            fontSize: '11px', cursor: 'pointer', fontWeight: 600,
-                            display: 'flex', alignItems: 'center', gap: '4px',
-                          }}
-                        >
-                          {showKey ? <EyeOff size={13} /> : <Eye size={13} />}
-                          {showKey ? 'HIDE' : 'SHOW'}
-                        </button>
-                      </div>
-                    )}
-
-                    {embProvider === 'ollama' && (
-                      <div style={{ marginBottom: '12px' }}>
-                        <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '8px' }}>
-                          Ollama URL: <code style={{ background: 'var(--bg-inset)', padding: '2px 6px', borderRadius: '4px' }}>http://localhost:11434</code>
-                        </div>
-                        <button
-                          onClick={pullOllamaModel}
-                          disabled={ollamaPulling}
-                          style={{
-                            ...btnPrimary,
-                            opacity: ollamaPulling ? 0.5 : 1,
-                            cursor: ollamaPulling ? 'not-allowed' : 'pointer',
-                          }}
-                        >
-                          {ollamaPulling ? <Loader2 size={14} className="spin" /> : <RefreshCw size={14} />}
-                          {ollamaPulling ? 'Pulling nomic-embed-text...' : 'Pull Model'}
-                        </button>
-                      </div>
-                    )}
-
-                    {embProvider === 'local' && (
-                      <div style={{ marginBottom: '12px' }}>
-                        <button
-                          onClick={installLocalModel}
-                          disabled={localInstalling}
-                          style={{
-                            ...btnPrimary,
-                            opacity: localInstalling ? 0.5 : 1,
-                            cursor: localInstalling ? 'not-allowed' : 'pointer',
-                          }}
-                        >
-                          {localInstalling ? <Loader2 size={14} className="spin" /> : <Save size={14} />}
-                          {localInstalling ? 'Installing (~2GB)...' : 'Install torch/transformers'}
-                        </button>
-                      </div>
-                    )}
-
-                    {embKeyError && (
-                      <div style={{
-                        padding: '10px 12px', borderRadius: '8px',
-                        background: 'color-mix(in srgb, var(--danger) 10%, transparent)',
-                        border: '1px solid color-mix(in srgb, var(--danger) 28%, transparent)',
-                        color: 'var(--danger)', fontSize: '12px',
-                        marginBottom: '12px',
-                        display: 'flex', alignItems: 'center', gap: '8px',
-                      }}>
-                        <AlertCircle size={14} />
-                        {embKeyError}
-                      </div>
-                    )}
-
-                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '8px' }}>
-                      {embKeyState === 'success' && (
-                        <div style={{
-                          padding: '8px 12px', borderRadius: '6px',
-                          background: 'color-mix(in srgb, var(--success) 10%, transparent)',
-                          color: 'var(--success)', fontSize: '11px', fontWeight: 600,
-                          display: 'flex', alignItems: 'center', gap: '6px',
-                        }}>
-                          <Check size={12} /> Saved
-                        </div>
-                      )}
-                      <button
-                        onClick={validateEmbeddingKey}
-                        disabled={embKeyState === 'validating' || embKeyState === 'saving'}
-                        style={{
-                          ...btnGhost,
-                          opacity: embKeyState === 'validating' || embKeyState === 'saving' ? 0.5 : 1,
-                        }}
-                      >
-                        {embKeyState === 'validating' ? <Loader2 size={13} className="spin" /> : <RefreshCw size={13} />}
-                        Validate
-                      </button>
-                      {(embProvider === 'gemini' || embProvider === 'cohere') && (
-                        <button
-                          onClick={saveEmbeddingConfig}
-                          disabled={embKeyState === 'saving' || !embApiKey.trim()}
-                          style={{
-                            ...btnPrimary,
-                            opacity: embKeyState === 'saving' || !embApiKey.trim() ? 0.5 : 1,
-                          }}
-                        >
-                          {embKeyState === 'saving' ? <Loader2 size={14} className="spin" /> : <Save size={14} />}
-                          Save
-                        </button>
-                      )}
-                    </div>
-
-                    <div style={{ marginTop: '16px', paddingTop: '12px', borderTop: '1px solid var(--border-subtle)' }}>
-                      <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-tertiary)', marginBottom: '8px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                        Switch Provider
-                      </div>
-                      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                        {['gemini', 'cohere', 'ollama', 'local'].map((p) => {
-                          const info = AVAILABLE_PROVIDERS.find((a) => a.id === p);
-                          const isCurrent = embStatus?.provider === p;
-                          return (
-                            <button
-                              key={p}
-                              onClick={() => !isCurrent && switchProvider(p)}
-                              disabled={isCurrent || embSwitching}
-                              style={{
-                                ...btnGhost,
-                                opacity: isCurrent ? 0.4 : 1,
-                                background: isCurrent ? 'var(--accent-soft)' : 'transparent',
-                                borderColor: isCurrent ? 'var(--accent-border)' : 'var(--border-subtle)',
-                                cursor: isCurrent ? 'default' : 'pointer',
-                              }}
-                            >
-                              {info?.name}
-                              {isCurrent && ' (current)'}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
                   </>
-                ) : null}
+                ) : (
+                  <div style={{ fontSize: '12px', color: 'var(--text-tertiary)', padding: '12px 0' }}>
+                    Couldn&apos;t reach the backend. Start it and reopen Settings.
+                  </div>
+                )}
               </div>
-            )}
+            }
           </div>
         )}
 
@@ -1439,11 +1175,11 @@ export const SettingsView: React.FC = () => {
                 <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                   <button
                     onClick={() => startBackfill(false)}
-                    disabled={!ragStatus?.needs_backfill}
-                    style={{ ...btnPrimary, opacity: ragStatus?.needs_backfill ? 1 : 0.5, cursor: ragStatus?.needs_backfill ? 'pointer' : 'not-allowed' }}
+                    disabled={!ragStatus?.needs_backfill || ragStarting}
+                    style={{ ...btnPrimary, opacity: ragStatus?.needs_backfill && !ragStarting ? 1 : 0.5, cursor: ragStatus?.needs_backfill && !ragStarting ? 'pointer' : 'not-allowed' }}
                   >
-                    <RefreshCw size={13} />
-                    {ragStatus && !ragStatus.needs_backfill ? 'Index complete' : 'Backfill now'}
+                    {ragStarting ? <Loader2 size={13} className="spin" /> : <RefreshCw size={13} />}
+                    {ragStarting ? 'Starting…' : ragStatus && !ragStatus.needs_backfill ? 'Index complete' : 'Backfill now'}
                   </button>
                   <button onClick={() => startBackfill(true)} style={{ ...btnGhost, padding: '6px 10px', fontSize: '11.5px' }}>
                     Re-index all

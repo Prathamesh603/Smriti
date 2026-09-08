@@ -117,7 +117,7 @@ def _run_backfill(limit: int, force: bool):
         db = Database()
         rag = RAGStore()
         if rag.collection is None:
-            raise RuntimeError("RAG store unavailable (chromadb missing or locked)")
+            raise RuntimeError("RAG store unavailable (vector store missing or locked)")
         memories = db.list_memories(limit=max(int(limit), 1))
         with _backfill_lock():
             state["total"] = len(memories)
@@ -197,7 +197,7 @@ def rag_test(req: RagTestRequest):
     rag = RAGStore()
     if rag.collection is None:
         return {"mode": "rag", "count": 0, "results": [],
-                "note": "RAG store unavailable (chromadb missing or locked)"}
+                "note": "RAG store unavailable (vector store missing or locked)"}
     try:
         hits = rag.search(
             req.query, top_k=top_k,

@@ -95,13 +95,23 @@ class RAGStore:
                     print(f"[smriti] {self._unavailable_reason}; semantic search disabled", file=sys.stderr)
                 self.client = None
                 self.collection = None
-        except Exception as exc:
-            self._unavailable_reason = f"chromadb import failed: {exc}"
-            if key not in RAGStore._warned_keys:
-                RAGStore._warned_keys.add(key)
-                print(f"[smriti] {self._unavailable_reason}; semantic search disabled", file=sys.stderr)
-            self.client = None
-            self.collection = None
+        except Exception:
+            # Slim installs exclude chromadb: exact numpy collection instead.
+            try:
+                from smriti.numpy_index import _NumpyCollection
+                self.collection = _NumpyCollection(
+                    str(Path(chroma_path) / f"{self.collection_name}.npz"),
+                    self.dimension,
+                )
+                self.client = None
+                self._unavailable_reason = None
+            except Exception as exc:
+                self._unavailable_reason = f"vector store unavailable: {exc}"
+                if key not in RAGStore._warned_keys:
+                    RAGStore._warned_keys.add(key)
+                    print(f"[smriti] {self._unavailable_reason}; semantic search disabled", file=sys.stderr)
+                self.client = None
+                self.collection = None
 
     @classmethod
     def reset_instance(cls):
@@ -279,13 +289,13 @@ class RAGStore:
         return len(results["ids"])
 
     def remove_everywhere(self, memory_id: str) -> int:
-        """Remove a memory's chunks from ALL smriti_chunks_* collections.
+        """Remove a memory's chunks from ALL vector stores.
 
         Provider switches change the active collection name, and disabling
         embeddings leaves ``collection=None`` — but vectors may live in an
         older collection. Deleting only from the active handle orphans them
         (invisible in search, but dead weight that resurfaces on re-enable).
-        Best-effort across every matching collection.
+        Best-effort across Chroma collections and numpy .npz files.
         """
         total = 0
         try:
@@ -293,8 +303,8 @@ class RAGStore:
             client = chromadb.PersistentClient(path=_chroma_path())
             names = [c.name for c in client.list_collections()]
         except Exception as exc:
+            names = []
             print(f"[smriti] chroma list-for-delete failed: {exc}", file=sys.stderr)
-            return 0
         for name in names:
             if not str(name).startswith("smriti_chunks"):
                 continue
@@ -306,6 +316,25 @@ class RAGStore:
                     total += len(res["ids"])
             except Exception:
                 continue
+        # Numpy fallback files (slim installs without chromadb).
+        try:
+            from smriti.numpy_index import _NumpyCollection
+            for npz in sorted(Path(_chroma_path()).glob("smriti_chunks*.npz")):
+                try:
+                    col = _NumpyCollection(str(npz))  # dim inferred from file
+                    before = col.count()
+                    col.delete(where={"memory_id": memory_id})
+                    total += before - col.count()
+                except Exception:
+                    continue
+            # The singleton may hold a stale in-memory copy of a swept file.
+            if isinstance(self.collection, _NumpyCollection):
+                try:
+                    self.collection.reload()
+                except Exception:
+                    pass
+        except Exception:
+            pass
         return total
 
     def get_total(self) -> int:

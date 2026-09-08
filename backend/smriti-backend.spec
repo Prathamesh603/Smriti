@@ -21,7 +21,7 @@ import sys
 
 sys.path.append(SPECPATH)  # so collect_submodules can import the smriti package
 
-from PyInstaller.utils.hooks import collect_submodules
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 # Read config.json to decide conditional bundling
 config_path = os.path.join(SPECPATH, "config.json")
@@ -79,11 +79,18 @@ if not needs_local_embeddings:
         "faiss",
     ])
 
+try:
+    # TLS roots for frozen HTTPS (Gemini/Cohere/Groq calls). Missing entirely
+    # surfaces as opaque connection resets in the installed app.
+    _certifi_datas = collect_data_files("certifi")
+except Exception:
+    _certifi_datas = []
+
 a = Analysis(
     ["run_backend.py"],
     pathex=[SPECPATH],
     binaries=[],
-    datas=[("config.json", ".")],  # onedir: lands in _internal/, found via paths.config_path()
+    datas=[("config.json", ".")] + _certifi_datas,  # onedir: lands in _internal/
     hiddenimports=hiddenimports,
     hookspath=[],
     runtime_hooks=[],

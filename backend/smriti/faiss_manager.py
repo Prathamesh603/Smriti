@@ -27,14 +27,54 @@ def _base_dir() -> Path:
     return d
 
 
-def _new_index(dimension: int):
-    import faiss
+def _has_faiss() -> bool:
     try:
-        return faiss.IndexIDMap2(faiss.IndexFlatL2(dimension))
+        import faiss  # noqa: F401
+        return True
     except Exception:
-        # Old faiss builds without IDMap support — plain index still works
-        # for add/search, remove() below falls back to rebuild.
-        return faiss.IndexFlatL2(dimension)
+        return False
+
+
+def _new_index(dimension: int):
+    if _has_faiss():
+        import faiss
+        try:
+            return faiss.IndexIDMap2(faiss.IndexFlatL2(dimension))
+        except Exception:
+            # Old faiss builds without IDMap support — plain index still works
+            # for add/search, remove() below falls back to rebuild.
+            return faiss.IndexFlatL2(dimension)
+    # Slim installs without the faiss wheel: exact brute-force numpy index.
+    from smriti.numpy_index import NumpyFlatIndex
+    return NumpyFlatIndex(dimension)
+
+
+def _read_index(dimension: int, faiss_path: str, np_path: str):
+    """Load persisted index — faiss binary or numpy .npz, whichever exists."""
+    if _has_faiss() and os.path.exists(faiss_path):
+        import faiss
+        return faiss.read_index(faiss_path)
+    from smriti.numpy_index import NumpyFlatIndex
+    if os.path.exists(np_path):
+        return NumpyFlatIndex.load(np_path, dimension)
+    raise FileNotFoundError("no persisted vector index")
+
+
+def _write_index(index, faiss_path: str, np_path: str) -> None:
+    from smriti.numpy_index import NumpyFlatIndex
+    if isinstance(index, NumpyFlatIndex):
+        index.save(np_path)
+        return
+    import faiss
+    faiss.write_index(index, faiss_path)
+
+
+def _supports_ids(index) -> bool:
+    """True when remove_ids/add_with_ids are available (faiss IDMap or numpy)."""
+    from smriti.numpy_index import NumpyFlatIndex
+    if isinstance(index, NumpyFlatIndex):
+        return True
+    return _is_idmap(index)
 
 
 def _is_idmap(index) -> bool:
@@ -80,8 +120,8 @@ class FAISSManager:
 
     # -- persistence ----------------------------------------------------
     def _load(self):
-        import faiss
-        if os.path.exists(self.index_path) and os.path.exists(self.map_path):
+        np_path = self.index_path + ".npz"
+        if (os.path.exists(self.index_path) or os.path.exists(np_path)) and os.path.exists(self.map_path):
             try:
                 stored = json.load(open(self.map_path, "r", encoding="utf-8"))
             except Exception:
@@ -96,16 +136,16 @@ class FAISSManager:
                 self._migrate_legacy(legacy)
                 return
             try:
-                self.faiss_index = faiss.read_index(self.index_path)
+                self.faiss_index = _read_index(self.dimension, self.index_path, np_path)
             except Exception as exc:
-                print(f"[smriti] faiss index unreadable, rebuilding: {exc}", file=sys.stderr)
+                print(f"[smriti] vector index unreadable, rebuilding: {exc}", file=sys.stderr)
                 self.faiss_index = _new_index(self.dimension)
                 self._save()
                 return
             if stored_dim and stored_dim != self.dimension:
                 print(
                     f"[smriti] embedding dim changed {stored_dim}->{self.dimension}; "
-                    f"archiving stale faiss index (needs re-embed).",
+                    f"archiving stale vector index (needs re-embed).",
                     file=sys.stderr,
                 )
                 self._archive_stale()
@@ -114,14 +154,13 @@ class FAISSManager:
                 self._next_id = 1
                 self._save()
                 return
-            if not _is_idmap(self.faiss_index):
+            if not _supports_ids(self.faiss_index):
                 self._wrap_legacy_index()
                 return
             self.id_to_memory = {v: k for k, v in self.vector_map.items()}
             if self._next_id <= 0:
                 self._next_id = (max(self.vector_map.values(), default=0) + 1) or 1
         else:
-            import faiss  # noqa: F401 — validates faiss import early
             self.faiss_index = _new_index(self.dimension)
             self.vector_map = {}
             self.id_to_memory = {}
@@ -129,6 +168,17 @@ class FAISSManager:
 
     def _migrate_legacy(self, legacy: Dict[str, int]):
         """Convert pre-IDMap installs (ordinal map + plain index) forward."""
+        if not _has_faiss():
+            # No faiss to reconstruct from — archive, start clean on numpy.
+            print("[smriti] legacy faiss map without faiss lib; archiving", file=sys.stderr)
+            if legacy:
+                self._archive_stale()
+            self.faiss_index = _new_index(self.dimension)
+            self.vector_map = {}
+            self.id_to_memory = {}
+            self._next_id = 1
+            self._save()
+            return
         import faiss
         try:
             old_index = faiss.read_index(self.index_path) if os.path.exists(self.index_path) else None
@@ -190,6 +240,9 @@ class FAISSManager:
             try:
                 if os.path.exists(self.index_path):
                     os.replace(self.index_path, self.index_path + suffix)
+                np_path = self.index_path + ".npz"
+                if os.path.exists(np_path):
+                    os.replace(np_path, np_path + suffix)
                 if os.path.exists(self.map_path):
                     os.replace(self.map_path, self.map_path + suffix)
                 break
@@ -197,11 +250,10 @@ class FAISSManager:
                 continue
 
     def _save(self):
-        import faiss
         try:
-            faiss.write_index(self.faiss_index, self.index_path)
+            _write_index(self.faiss_index, self.index_path, self.index_path + ".npz")
         except Exception as exc:
-            print(f"[smriti] faiss write failed: {exc}", file=sys.stderr)
+            print(f"[smriti] vector index write failed: {exc}", file=sys.stderr)
             return
         try:
             with open(self.map_path, "w", encoding="utf-8") as f:
@@ -243,7 +295,6 @@ class FAISSManager:
 
     # -- public API -------------------------------------------------------
     def add_embedding(self, memory_id: str, text: str) -> int:
-        import numpy as np
         if self._provider is not None and int(getattr(self._provider, "dimension", 0) or 0) == 0:
             return -1
         embedding = self._as_2d(self._embed_text(text), self.dimension)
@@ -255,13 +306,14 @@ class FAISSManager:
         nid = int(self._next_id)
         self._next_id += 1
         try:
-            if _is_idmap(self.faiss_index):
-                self.faiss_index.add_with_ids(embedding, np.array([nid], dtype="int64"))
+            if _supports_ids(self.faiss_index):
+                import numpy as _np_ids
+                self.faiss_index.add_with_ids(embedding, _np_ids.array([nid], dtype="int64"))
             else:
                 self.faiss_index.add(embedding)
                 nid = int(self.faiss_index.ntotal)
         except Exception as exc:
-            print(f"[smriti] faiss add failed: {exc}", file=sys.stderr)
+            print(f"[smriti] vector add failed: {exc}", file=sys.stderr)
             return -1
         self.vector_map[memory_id] = nid
         self.id_to_memory[nid] = memory_id
@@ -303,7 +355,7 @@ class FAISSManager:
         nid = int(self.vector_map[memory_id])
         try:
             import numpy as np
-            if _is_idmap(self.faiss_index):
+            if _supports_ids(self.faiss_index):
                 self.faiss_index.remove_ids(np.array([nid], dtype="int64"))
             else:
                 # Plain index cannot delete — rebuild without this id.
@@ -312,12 +364,12 @@ class FAISSManager:
         except Exception:
             # Last resort: rebuild index from remaining ids is not possible
             # without stored vectors, so drop mapping and rebuild empty.
-            # Chroma remains the source of truth; FAISS is best-effort.
+            # Chroma remains the source of truth; vector index is best-effort.
             try:
                 self._rebuild_without(memory_id)
                 return True
             except Exception as exc:
-                print(f"[smriti] faiss remove failed: {exc}", file=sys.stderr)
+                print(f"[smriti] vector remove failed: {exc}", file=sys.stderr)
                 return False
         del self.vector_map[memory_id]
         self.id_to_memory.pop(nid, None)
