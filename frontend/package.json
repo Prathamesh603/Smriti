@@ -1,6 +1,6 @@
 {
   "name": "smriti-tauri",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Smriti - Your Memory Assistant",
   "main": "dist/index.html",
   "scripts": {
