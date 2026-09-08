@@ -54,10 +54,18 @@ hiddenimports = (
     ]
 )
 
-# Always exclude these (never needed)
+# Always exclude these (never needed — chunker.py is stdlib-only, stores are lazy)
 base_excludes = [
     "chromadb",
     "onnxruntime",
+    "langchain",
+    "langchain_core",
+    "langchain_text_splitters",
+    "langsmith",
+    "pandas",
+    "pyarrow",
+    "scipy",
+    "matplotlib",
 ]
 
 # Conditionally exclude heavy embedding deps
