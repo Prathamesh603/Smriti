@@ -140,11 +140,16 @@ export const SettingsView: React.FC = () => {
     providers: EmbeddingProviderMeta[];
     frozen: boolean;
     engine?: { frozen: boolean; dir: string };
+    state?: 'ready' | 'indexing' | 'needs_key' | 'disabled' | 'error';
+    headline?: string;
+    total_memories?: number;
+    indexed_memories?: number;
+    needs_backfill?: boolean;
+    backfill_running?: boolean;
   }
   const [embStatus, setEmbStatus] = useState<EmbeddingStatus | null>(null);
   const [embLoading, setEmbLoading] = useState(true);
   const [embProvider, setEmbProvider] = useState('');
-  const [embProviders, setEmbProviders] = useState<ProviderAvailability[]>([]);
   const [embApiKey, setEmbApiKey] = useState('');
   const [embApiUrl, setEmbApiUrl] = useState('');
   const [embKeyState, setEmbKeyState] = useState<'idle' | 'saving' | 'error' | 'success'>('idle');
@@ -247,20 +252,19 @@ export const SettingsView: React.FC = () => {
     }
   }, [activeSection]);
 
-  // Poll RAG status while a backfill is running (either tab, either signal)
+  // Poll embedding + RAG status while a backfill is running (either tab).
+  // The poll refreshes the header without flashing the full-page loader.
   useEffect(() => {
-    const running = ragStatus?.backfill.running || embStatus?.backfill_running;
-    if ((activeSection !== 'embedding' && activeSection !== 'rag') || !running) return;
-    const t = setInterval(() => { fetchRagStatus(); refreshEmbStatus(); }, 2000);
+    if ((activeSection !== 'embedding' && activeSection !== 'rag') || !ragStatus?.backfill.running) return;
+    const t = setInterval(async () => {
+      fetchRagStatus();
+      try {
+        const res = await fetch(`${API_BASE}/api/embedding/status`);
+        if (res.ok) setEmbStatus(await res.json());
+      } catch { /* keep previous state */ }
+    }, 2000);
     return () => clearInterval(t);
-  }, [activeSection, ragStatus?.backfill.running, embStatus?.backfill_running]);
-
-  const refreshEmbStatus = async () => {
-    try {
-      const res = await fetch(`${API_BASE}/api/embedding/status`);
-      if (res.ok) setEmbStatus(await res.json());
-    } catch { /* keep previous state */ }
-  };
+  }, [activeSection, ragStatus?.backfill.running]);
 
   const updateApiKey = async () => {
     setKeyState('saving');

@@ -265,10 +265,20 @@ class CohereProvider(EmbeddingProvider):
         return 1024
 
     def embed(self, text: str) -> List[float]:
-        body = _http_post_json(
+        payload = json.dumps({
+            "model": self.MODEL,
+            "texts": [text],
+            "input_type": "search_document",
+            "truncate": "END",
+        }).encode()
+        req = urllib.request.Request(
             self.API_URL,
-            {"model": self.MODEL, "texts": [text], "input_type": "search_document", "truncate": "END"},
-            {"Content-Type": "application/json", "Authorization": f"Bearer {self.api_key}"},
+            data=payload,
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {self.api_key}",
+            },
+            method="POST",
         )
         try:
             body = json.loads(_urlopen_retry(req, timeout=30).decode())
@@ -278,10 +288,20 @@ class CohereProvider(EmbeddingProvider):
         return self._normalize(values)
 
     def embed_batch(self, texts: List[str]) -> List[List[float]]:
-        body = _http_post_json(
+        payload = json.dumps({
+            "model": self.MODEL,
+            "texts": texts,
+            "input_type": "search_document",
+            "truncate": "END",
+        }).encode()
+        req = urllib.request.Request(
             self.API_URL,
-            {"model": self.MODEL, "texts": texts, "input_type": "search_document", "truncate": "END"},
-            {"Content-Type": "application/json", "Authorization": f"Bearer {self.api_key}"},
+            data=payload,
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {self.api_key}",
+            },
+            method="POST",
         )
         try:
             body = json.loads(_urlopen_retry(req, timeout=30).decode())
@@ -319,10 +339,20 @@ class OllamaProvider(EmbeddingProvider):
         return f"{self.api_url}/api/embeddings"
 
     def embed(self, text: str) -> List[float]:
-        body = _http_post_json(
-            self._url(), {"model": self.model, "prompt": text},
-            {"Content-Type": "application/json"},
+        payload = json.dumps({
+            "model": self.model,
+            "prompt": text,
+        }).encode()
+        req = urllib.request.Request(
+            self._url(),
+            data=payload,
+            headers={"Content-Type": "application/json"},
+            method="POST",
         )
+        try:
+            body = json.loads(_urlopen_retry(req, timeout=30).decode())
+        except Exception as e:
+            raise RuntimeError(f"Ollama API error: {_friendly_network_error(e, 'Ollama')}")
         values = body["embedding"]
         return self._normalize(values)
 
