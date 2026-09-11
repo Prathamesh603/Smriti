@@ -132,10 +132,25 @@ export const SettingsView: React.FC = () => {
     working: boolean;
     error: string | null;
     provider_info: any;
+    state?: 'ready' | 'needs_key' | 'needs_download' | 'indexing' | 'disabled' | 'error';
+    headline?: string;
+    total_memories?: number;
+    indexed_memories?: number;
+    needs_backfill?: boolean;
+    backfill_running?: boolean;
+  }
+  interface ProviderAvailability {
+    id: string;
+    name: string;
+    description: string;
+    available: boolean;
+    reason: string;
+    recommended?: boolean;
   }
   const [embStatus, setEmbStatus] = useState<EmbeddingStatus | null>(null);
   const [embLoading, setEmbLoading] = useState(true);
   const [embProvider, setEmbProvider] = useState('');
+  const [embProviders, setEmbProviders] = useState<ProviderAvailability[]>([]);
   const [embApiKey, setEmbApiKey] = useState('');
   const [embApiUrl, setEmbApiUrl] = useState('');
   const [embKeyState, setEmbKeyState] = useState<'idle' | 'validating' | 'saving' | 'error' | 'success'>('idle');
@@ -244,15 +259,21 @@ export const SettingsView: React.FC = () => {
           setEmbApiKey('');
           setEmbApiUrl(s.provider_info?.install_command ? '' : '');
           setEmbLoading(false);
-          // Show wizard only on first run (no provider or default "none")
-          if (!s.provider || s.provider === 'none' || s.provider === 'gemini') {
+          // Wizard only when nothing is configured — never for a working provider.
+          if (!s.provider || s.provider === 'none' || (!s.working && s.state !== 'indexing')) {
             setShowSetupWizard(true);
+          } else {
+            setShowSetupWizard(false);
           }
         })
         .catch(() => {
           setEmbLoading(false);
           setShowSetupWizard(true);
         });
+      fetch(`${API_BASE}/api/embedding/providers`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => { if (d?.providers) setEmbProviders(d.providers); })
+        .catch(() => {});
       fetchRagStatus();
     }
     if (activeSection === 'rag') {
@@ -260,12 +281,20 @@ export const SettingsView: React.FC = () => {
     }
   }, [activeSection]);
 
-  // Poll RAG status while a backfill is running
+  // Poll RAG status while a backfill is running (either tab, either signal)
   useEffect(() => {
-    if ((activeSection !== 'embedding' && activeSection !== 'rag') || !ragStatus?.backfill.running) return;
-    const t = setInterval(fetchRagStatus, 2000);
+    const running = ragStatus?.backfill.running || embStatus?.backfill_running;
+    if ((activeSection !== 'embedding' && activeSection !== 'rag') || !running) return;
+    const t = setInterval(() => { fetchRagStatus(); refreshEmbStatus(); }, 2000);
     return () => clearInterval(t);
-  }, [activeSection, ragStatus?.backfill.running]);
+  }, [activeSection, ragStatus?.backfill.running, embStatus?.backfill_running]);
+
+  const refreshEmbStatus = async () => {
+    try {
+      const res = await fetch(`${API_BASE}/api/embedding/status`);
+      if (res.ok) setEmbStatus(await res.json());
+    } catch { /* keep previous state */ }
+  };
 
   const updateApiKey = async () => {
     setKeyState('saving');
@@ -434,7 +463,7 @@ export const SettingsView: React.FC = () => {
       const res = await fetch(`${API_BASE}/api/embedding/ollama-pull`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: 'nomic-embed-text', api_url: 'http://localhost:11434' }),
+        body: JSON.stringify({ model: 'nomic-embed-text', api_url: embApiUrl || 'http://localhost:11434' }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || 'Failed to pull model');
@@ -956,11 +985,15 @@ export const SettingsView: React.FC = () => {
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                     {[
                       { id: 'skip', name: 'Skip (keyword search only)', desc: 'No embeddings — search works with keyword matching only. You can enable RAG later.', key: false, docs: '', install: '' },
-                      { id: 'gemini', name: 'Google Gemini', desc: 'Free tier — 15 requests/min, no GPU needed', key: true, docs: 'https://aistudio.google.com/apikey', install: '' },
+                      { id: 'gemini', name: 'Google Gemini · Recommended', desc: 'Free tier — 15 requests/min, no download, works in 30 seconds', key: true, docs: 'https://aistudio.google.com/apikey', install: '' },
                       { id: 'cohere', name: 'Cohere', desc: 'Free tier — 1,000 requests/month, no GPU needed', key: true, docs: 'https://dashboard.cohere.com/api-keys', install: '' },
                       { id: 'ollama', name: 'Ollama (Local)', desc: 'Free, offline — runs on CPU. Requires Ollama installed.', key: false, docs: '', install: 'winget install Ollama.Ollama' },
                       { id: 'local', name: 'Local Model (torch)', desc: 'Free, offline — requires ~2GB download of torch/transformers.', key: false, docs: '', install: 'pip install torch sentence-transformers' },
-                    ].map((p) => (
+                    ].map((p) => {
+                      const avail = embProviders.find((a) => a.id === p.id);
+                      const blocked = !!avail && !avail.available && p.id !== 'skip';
+                      const reason = blocked ? avail.reason : '';
+                      return (
                       <label
                         key={p.id}
                         style={{
@@ -969,22 +1002,24 @@ export const SettingsView: React.FC = () => {
                           gap: '10px',
                           padding: '12px',
                           borderRadius: '8px',
-                          cursor: 'pointer',
+                          cursor: blocked ? 'not-allowed' : 'pointer',
+                          opacity: blocked ? 0.55 : 1,
                           background: embProvider === p.id ? 'var(--accent-soft)' : 'var(--bg-inset)',
                           border: `1px solid ${embProvider === p.id ? 'var(--accent-border)' : 'var(--border-subtle)'}`,
                           transition: 'all 0.15s ease',
                         }}
-                        onClick={() => { setSelectedProvider(p.id); setEmbProvider(p.id); setEmbApiKey(''); setEmbApiUrl(''); setEmbKeyError(''); }}
+                        onClick={() => { if (blocked) return; setSelectedProvider(p.id); setEmbProvider(p.id); setEmbApiKey(''); setEmbApiUrl(''); setEmbKeyError(''); }}
                       >
                         <input
                           type="radio"
                           checked={embProvider === p.id}
                           onChange={() => {}}
+                          disabled={blocked}
                           style={{ accentColor: 'var(--accent-solid)', width: 15, height: 15 }}
                         />
                         <div style={{ flex: 1 }}>
                           <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>{p.name}</div>
-                          <div style={{ fontSize: '11px', color: 'var(--text-tertiary)', marginTop: '2px' }}>{p.desc}</div>
+                          <div style={{ fontSize: '11px', color: 'var(--text-tertiary)', marginTop: '2px' }}>{blocked ? reason : p.desc}</div>
                           {p.key && p.docs && (
                             <div style={{ fontSize: '10px', color: 'var(--text-tertiary)', marginTop: '2px' }}>
                               Get key: <a href={p.docs} target="_blank" rel="noreferrer" style={{ color: 'var(--accent-strong)', textDecoration: 'none' }}>{p.docs}</a>
@@ -997,7 +1032,8 @@ export const SettingsView: React.FC = () => {
                           )}
                         </div>
                       </label>
-                    ))}
+                      );
+                    })}
                     <button
                       onClick={() => setSetupStep('configure')}
                       disabled={!selectedProvider}
@@ -1125,32 +1161,40 @@ export const SettingsView: React.FC = () => {
                   </div>
                 ) : embStatus ? (
                   <>
-                    <div style={{ display: 'flex', gap: '8px', marginBottom: '12px', flexWrap: 'wrap' }}>
-                      {embStatus.provider === 'none' ? (
-                        <span style={{
-                          padding: '4px 10px', borderRadius: '6px', fontSize: '11px', fontWeight: 600,
-                          background: 'color-mix(in srgb, var(--text-tertiary) 15%, transparent)',
-                          color: 'var(--text-tertiary)',
+                    {/* Single status signal — one dot, one sentence. Details below. */}
+                    {(() => {
+                      const st = embStatus.state
+                        || (embStatus.provider === 'none' ? 'disabled'
+                          : embStatus.working ? ((embStatus.needs_backfill || embStatus.backfill_running) ? 'indexing' : 'ready') : 'error');
+                      const dot = st === 'ready' ? 'var(--success)' : st === 'disabled' ? 'var(--text-tertiary)' : st === 'indexing' ? 'var(--accent-strong)' : 'var(--danger)';
+                      const bg = st === 'ready' ? 'color-mix(in srgb, var(--success) 12%, transparent)'
+                        : st === 'disabled' ? 'var(--bg-inset)'
+                        : st === 'indexing' ? 'color-mix(in srgb, var(--accent) 12%, transparent)'
+                        : 'color-mix(in srgb, var(--danger) 12%, transparent)';
+                      const label = embStatus.headline
+                        || (st === 'ready' ? `Semantic search on · ${embStatus.provider}`
+                          : st === 'disabled' ? 'Keyword search only — semantic search is off'
+                          : st === 'indexing' ? `Indexing… ${embStatus.indexed_memories ?? 0}/${embStatus.total_memories ?? 0}`
+                          : (embStatus.error || 'Provider not working'));
+                      return (
+                        <div style={{
+                          display: 'flex', alignItems: 'center', gap: '8px',
+                          padding: '10px 12px', borderRadius: '8px', background: bg,
+                          fontSize: '12.5px', fontWeight: 600, color: 'var(--text-primary)',
+                          marginBottom: '12px',
                         }}>
-                          RAG: Disabled (keyword search only)
-                        </span>
-                      ) : (
-                        <span style={{
-                          padding: '4px 10px', borderRadius: '6px', fontSize: '11px', fontWeight: 600,
-                          background: embStatus.working ? 'color-mix(in srgb, var(--success) 15%, transparent)' : 'color-mix(in srgb, var(--danger) 15%, transparent)',
-                          color: embStatus.working ? 'var(--success)' : 'var(--danger)',
-                        }}>
-                          {embStatus.working ? '✅ Working' : '❌ Not working'}
-                        </span>
-                      )}
-                      <span style={{
-                        padding: '4px 10px', borderRadius: '6px', fontSize: '11px', fontWeight: 600,
-                        background: embStatus.semantic_search_enabled ? 'color-mix(in srgb, var(--accent) 15%, transparent)' : 'var(--bg-inset)',
-                        color: embStatus.semantic_search_enabled ? 'var(--accent-strong)' : 'var(--text-tertiary)',
-                      }}>
-                        {embStatus.semantic_search_enabled ? 'Semantic Search: On' : 'Semantic Search: Off'}
-                      </span>
-                    </div>
+                          <span style={{ width: 8, height: 8, borderRadius: '50%', background: dot, flexShrink: 0 }} />
+                          {st === 'indexing' && <Loader2 size={13} className="spin" />}
+                          <span>{label}</span>
+                        </div>
+                      );
+                    })()}
+                    {(embStatus.backfill_running || ragStatus?.backfill.running) && (
+                      <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', marginBottom: '12px' }}>
+                        Backfilling… {ragStatus?.backfill.processed ?? embStatus.indexed_memories ?? 0}/{ragStatus?.backfill.total ?? embStatus.total_memories ?? 0} memories
+                        — search and MCP improve as it runs. Details in RAG Index.
+                      </div>
+                    )}
 
                     {embStatus.provider === 'none' && (
                       <div style={{

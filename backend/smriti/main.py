@@ -584,24 +584,45 @@ class EmbeddingInstallLocalRequest(BaseModel):
     pass
 
 
+@app.get("/api/embedding/providers")
+def embedding_providers():
+    """All providers with upfront availability + the recommended pick.
+
+    Lets the UI disable impossible options (Local in slim exe, Ollama when
+    down, API providers without a key) instead of failing after the click.
+    """
+    from smriti.embedding_provider import (
+        get_available_providers, provider_availability,
+    )
+    out = []
+    for p in get_available_providers():
+        avail = provider_availability(p.id)
+        out.append({**p.to_dict(), **avail, "recommended": p.id == "gemini"})
+    return {"providers": out}
+
+
 @app.get("/api/embedding/status")
 def embedding_status():
-    """Return current embedding provider status."""
+    """Return current embedding provider status + ONE state for the UI dot.
+
+    state: ready | needs_key | needs_download | indexing | disabled | error
+    Back-compat: provider/working/error/semantic_search_enabled unchanged.
+    """
     from smriti.embedding_provider import (
         create_provider,
         _load_provider_config,
         _get_provider_name,
         get_provider_by_id,
     )
-    
+
     config = _load_provider_config()
     embedding = config.get("embedding", {})
     provider_name = _get_provider_name()
-    
+
     info = get_provider_by_id(provider_name)
     working = False
     error = None
-    
+
     try:
         provider = create_provider(provider_name)
         # embed() directly: validate() swallows the reason and returns False.
@@ -609,8 +630,43 @@ def embedding_status():
         working = True
     except Exception as e:
         working = False
-        error = str(e)
-    
+        try:
+            from smriti.embedding_provider import friendly_embedding_error
+            error = friendly_embedding_error(provider_name, e)
+        except Exception:
+            error = str(e)
+
+    # Inline RAG coverage so the UI shows one dot, not two tabs of pills.
+    total_memories = 0
+    indexed_memories = 0
+    backfill_running = False
+    try:
+        stats = _rag_index_stats()
+        total_memories = stats["total_memories"]
+        indexed_memories = stats["indexed_memories"]
+        with _backfill_lock():
+            backfill_running = bool(_BACKFILL_STATE.get("running"))
+    except Exception:
+        pass
+    needs_backfill = total_memories > indexed_memories
+
+    if provider_name == "none":
+        state, headline = "disabled", "Keyword search only — semantic search is off"
+    elif not working:
+        if info and info.requires_api_key and not error:
+            state, headline = "needs_key", f"{info.name} needs an API key"
+        elif error and ("api key" in error.lower() or "rejected" in error.lower()):
+            state, headline = "needs_key", error
+        else:
+            state, headline = "error", error or "Embedding provider not working"
+    elif backfill_running:
+        state, headline = "indexing", f"Indexing memories… {indexed_memories}/{total_memories}"
+    elif needs_backfill and total_memories:
+        state, headline = "indexing", f"{total_memories - indexed_memories} memories waiting to be indexed"
+    else:
+        name = info.name if info else provider_name
+        state, headline = "ready", f"Semantic search on · {name}"
+
     return {
         "provider": provider_name,
         "model": embedding.get("model", ""),
@@ -619,6 +675,12 @@ def embedding_status():
         "working": working,
         "error": error,
         "provider_info": info.to_dict() if info else None,
+        "state": state,
+        "headline": headline,
+        "total_memories": total_memories,
+        "indexed_memories": indexed_memories,
+        "needs_backfill": needs_backfill,
+        "backfill_running": backfill_running,
     }
 
 
@@ -719,11 +781,37 @@ def embedding_config(req: EmbeddingConfigRequest):
     except Exception:
         pass
 
+    # Auto-backfill: a fresh provider has 0% coverage until every old memory
+    # is embedded. Kick it off in the background now so RAG + MCP hybrid
+    # search go live progressively without a second user action.
+    backfill_started = False
+    if provider_id != "none":
+        try:
+            stats = _rag_index_stats()
+            if stats["total_memories"] > stats["indexed_memories"]:
+                with _backfill_lock():
+                    already = _BACKFILL_STATE.get("running")
+                if not already:
+                    from datetime import datetime as _dt
+                    import threading
+                    with _backfill_lock():
+                        _BACKFILL_STATE.update({
+                            "running": True, "total": 0, "processed": 0, "indexed": 0,
+                            "failed": 0, "started_at": _dt.utcnow().isoformat(),
+                            "finished_at": None, "error": None,
+                        })
+                    t = threading.Thread(target=_run_backfill, args=(10000, False), daemon=True)
+                    t.start()
+                    backfill_started = True
+        except Exception as exc:
+            print(f"[smriti] auto-backfill skipped: {exc}", file=sys.stderr)
+
     return {
         "ok": True,
         "provider": provider_id,
         "model": info.name,
         "dimension": info.dimension,
+        "backfill_started": backfill_started,
     }
 
 
@@ -731,40 +819,71 @@ def embedding_config(req: EmbeddingConfigRequest):
 def embedding_validate(req: EmbeddingValidateRequest):
     """Test embedding provider configuration without saving."""
     try:
-        from smriti.embedding_provider import create_provider
+        from smriti.embedding_provider import create_provider, friendly_embedding_error
         provider = create_provider(req.provider, api_key=req.api_key, api_url=req.api_url)
         # Call embed() directly so the real API error (not just False) reaches the UI.
         provider.embed("validation test")
         return {"ok": True}
     except Exception as e:
-        return {"ok": False, "error": str(e)}
+        try:
+            from smriti.embedding_provider import friendly_embedding_error
+            return {"ok": False, "error": friendly_embedding_error(req.provider, e)}
+        except Exception:
+            return {"ok": False, "error": str(e)}
 
 
 @app.post("/api/embedding/ollama-pull")
 def embedding_ollama_pull(req: EmbeddingPullModelRequest):
-    """Pull a model via Ollama API."""
+    """Pull a model via Ollama API. Honors the requested model + URL."""
     try:
         from smriti.embedding_provider import OllamaProvider
-        message = OllamaProvider.pull_model(req.model, req.api_url)
+        url = (req.api_url or OllamaProvider.DEFAULT_URL).rstrip("/")
+        model = (req.model or OllamaProvider.MODEL).strip()
+        if not OllamaProvider.is_running(url):
+            raise HTTPException(
+                status_code=400,
+                detail=f"Ollama isn't running at {url} — start Ollama first (winget install Ollama.Ollama), then retry.",
+            )
+        message = OllamaProvider.pull_model(model, url)
         return {"ok": True, "message": message}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to pull model: {str(e)}")
 
 
 @app.post("/api/embedding/install-local")
 def embedding_install_local(req: EmbeddingInstallLocalRequest):
-    """Install torch and sentence-transformers for local embedding."""
+    """Install torch and sentence-transformers for local embedding.
+
+    Idempotent: returns ok immediately when imports already work.
+    Refuses inside the frozen slim exe (no pip aboard) with the real reason.
+    """
     try:
+        from smriti.paths import is_frozen
+        if is_frozen():
+            raise HTTPException(
+                status_code=400,
+                detail="Local model isn't bundled in this install and can't be pip-installed from the app. Use Gemini (free, no download) or Ollama instead.",
+            )
+        try:
+            import torch  # noqa: F401
+            import sentence_transformers  # noqa: F401
+            return {"ok": True, "message": "Already installed"}
+        except ImportError:
+            pass
         import subprocess
         result = subprocess.run(
-            ["pip", "install", "torch", "sentence-transformers"],
+            [sys.executable, "-m", "pip", "install", "torch", "sentence-transformers"],
             capture_output=True,
             text=True,
             timeout=600,
         )
         if result.returncode != 0:
-            raise RuntimeError(result.stderr)
+            raise RuntimeError((result.stderr or result.stdout or "pip failed")[-2000:])
         return {"ok": True, "message": "Installed successfully"}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Installation failed: {str(e)}")
 

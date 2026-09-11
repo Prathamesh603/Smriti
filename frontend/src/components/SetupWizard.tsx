@@ -207,8 +207,19 @@ export const SetupWizard: React.FC<{ onDone: () => void }> = ({ onDone }) => {
         overflow: 'hidden',
       }}
     >
-      {/* Blurred home background, same as Home tab (.env-bg handles light/dark) */}
-      <div className="env-bg" style={{ borderRadius: 0 }} />
+      {/* Setup backdrop: always the light home image, any theme */}
+      <div
+        aria-hidden
+        style={{
+          position: 'absolute',
+          inset: 0,
+          zIndex: 0,
+          background: "url('/light-home-bg.png') 50% 60% / cover no-repeat",
+          opacity: 0.55,
+          filter: 'blur(4px) saturate(1.35)',
+          pointerEvents: 'none',
+        }}
+      />
       <div style={{ ...cardStyle, position: 'relative', zIndex: 1 }} className="anim-fade-in">
         {/* step dots */}
         <div style={{ display: 'flex', gap: '6px', justifyContent: 'center', marginBottom: '20px' }}>
