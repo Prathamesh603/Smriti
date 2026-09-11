@@ -144,6 +144,7 @@ export const SettingsView: React.FC = () => {
   const [embStatus, setEmbStatus] = useState<EmbeddingStatus | null>(null);
   const [embLoading, setEmbLoading] = useState(true);
   const [embProvider, setEmbProvider] = useState('');
+  const [embProviders, setEmbProviders] = useState<ProviderAvailability[]>([]);
   const [embApiKey, setEmbApiKey] = useState('');
   const [embApiUrl, setEmbApiUrl] = useState('');
   const [embKeyState, setEmbKeyState] = useState<'idle' | 'saving' | 'error' | 'success'>('idle');
@@ -246,12 +247,20 @@ export const SettingsView: React.FC = () => {
     }
   }, [activeSection]);
 
-  // Poll RAG status while a backfill is running
+  // Poll RAG status while a backfill is running (either tab, either signal)
   useEffect(() => {
-    if ((activeSection !== 'embedding' && activeSection !== 'rag') || !ragStatus?.backfill.running) return;
-    const t = setInterval(fetchRagStatus, 2000);
+    const running = ragStatus?.backfill.running || embStatus?.backfill_running;
+    if ((activeSection !== 'embedding' && activeSection !== 'rag') || !running) return;
+    const t = setInterval(() => { fetchRagStatus(); refreshEmbStatus(); }, 2000);
     return () => clearInterval(t);
-  }, [activeSection, ragStatus?.backfill.running]);
+  }, [activeSection, ragStatus?.backfill.running, embStatus?.backfill_running]);
+
+  const refreshEmbStatus = async () => {
+    try {
+      const res = await fetch(`${API_BASE}/api/embedding/status`);
+      if (res.ok) setEmbStatus(await res.json());
+    } catch { /* keep previous state */ }
+  };
 
   const updateApiKey = async () => {
     setKeyState('saving');

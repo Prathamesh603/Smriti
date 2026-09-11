@@ -211,19 +211,10 @@ class GeminiProvider(EmbeddingProvider):
         return self.API_URL.format(model=self.MODEL)
 
     def embed(self, text: str) -> List[float]:
-        payload = json.dumps({
+        payload = {
             "content": {"parts": [{"text": text}]},
             "output_dimensionality": self.OUTPUT_DIMENSION,
-        }).encode()
-        req = urllib.request.Request(
-            self._url(),
-            data=payload,
-            headers={
-                "Content-Type": "application/json",
-                "x-goog-api-key": self.api_key,
-            },
-            method="POST",
-        )
+        }
         try:
             body = json.loads(_urlopen_retry(req, timeout=30).decode())
             values = body["embedding"]["values"]
@@ -274,20 +265,10 @@ class CohereProvider(EmbeddingProvider):
         return 1024
 
     def embed(self, text: str) -> List[float]:
-        payload = json.dumps({
-            "model": self.MODEL,
-            "texts": [text],
-            "input_type": "search_document",
-            "truncate": "END",
-        }).encode()
-        req = urllib.request.Request(
+        body = _http_post_json(
             self.API_URL,
-            data=payload,
-            headers={
-                "Content-Type": "application/json",
-                "Authorization": f"Bearer {self.api_key}",
-            },
-            method="POST",
+            {"model": self.MODEL, "texts": [text], "input_type": "search_document", "truncate": "END"},
+            {"Content-Type": "application/json", "Authorization": f"Bearer {self.api_key}"},
         )
         try:
             body = json.loads(_urlopen_retry(req, timeout=30).decode())
@@ -297,20 +278,10 @@ class CohereProvider(EmbeddingProvider):
         return self._normalize(values)
 
     def embed_batch(self, texts: List[str]) -> List[List[float]]:
-        payload = json.dumps({
-            "model": self.MODEL,
-            "texts": texts,
-            "input_type": "search_document",
-            "truncate": "END",
-        }).encode()
-        req = urllib.request.Request(
+        body = _http_post_json(
             self.API_URL,
-            data=payload,
-            headers={
-                "Content-Type": "application/json",
-                "Authorization": f"Bearer {self.api_key}",
-            },
-            method="POST",
+            {"model": self.MODEL, "texts": texts, "input_type": "search_document", "truncate": "END"},
+            {"Content-Type": "application/json", "Authorization": f"Bearer {self.api_key}"},
         )
         try:
             body = json.loads(_urlopen_retry(req, timeout=30).decode())
@@ -348,18 +319,10 @@ class OllamaProvider(EmbeddingProvider):
         return f"{self.api_url}/api/embeddings"
 
     def embed(self, text: str) -> List[float]:
-        payload = json.dumps({
-            "model": self.model,
-            "prompt": text,
-        }).encode()
-        req = urllib.request.Request(
-            self._url(),
-            data=payload,
-            headers={"Content-Type": "application/json"},
-            method="POST",
+        body = _http_post_json(
+            self._url(), {"model": self.model, "prompt": text},
+            {"Content-Type": "application/json"},
         )
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            body = json.loads(resp.read().decode())
         values = body["embedding"]
         return self._normalize(values)
 
