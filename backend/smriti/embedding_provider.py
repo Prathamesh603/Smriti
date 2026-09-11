@@ -41,13 +41,17 @@ def _friendly_network_error(exc: Exception, host: str) -> str:
 
 
 def _urlopen_retry(req: "urllib.request.Request", timeout: int = 30, tries: int = 3) -> bytes:
-    """GET-through transient socket failures; API (HTTP) errors fail fast."""
+    """Ride through transient failures; quota/5xx are retried, other 4xx fail fast."""
     last: Optional[Exception] = None
     for attempt in range(tries):
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 return resp.read()
-        except urllib.error.HTTPError:
+        except urllib.error.HTTPError as e:
+            if e.code in (429, 500, 502, 503, 504) and attempt < tries - 1:
+                last = e
+                time.sleep(1.0 * (attempt + 1))
+                continue
             raise
         except Exception as exc:
             last = exc

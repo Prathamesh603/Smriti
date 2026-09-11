@@ -58,6 +58,49 @@ def embedding_status():
         # `uvicorn` checkout. The Tauri shell reuses any live engine on the
         # port, so the UI must show this — dev/prod mix-ups look like bugs.
         "engine": {"frozen": is_frozen(), "dir": _engine_dir()},
+        # Single state for the UI dot + inline RAG coverage (one call, one signal).
+        # state: ready | indexing | needs_key | disabled | error
+        **_embedding_state(provider_name, info, working, error),
+    }
+
+
+def _embedding_state(provider_name: str, info, working: bool, error) -> dict:
+    """Derive one UI state + headline plus inline index coverage."""
+    total_memories = 0
+    indexed_memories = 0
+    backfill_running = False
+    try:
+        from smriti.api.rag import _rag_index_stats, _backfill_lock, _BACKFILL_STATE
+        stats = _rag_index_stats()
+        total_memories = stats["total_memories"]
+        indexed_memories = stats["indexed_memories"]
+        with _backfill_lock():
+            backfill_running = bool(_BACKFILL_STATE.get("running"))
+    except Exception:
+        pass
+    needs_backfill = total_memories > indexed_memories
+
+    if provider_name == "none":
+        state, headline = "disabled", "Keyword search only — semantic search is off"
+    elif not working:
+        if error and ("api key" in str(error).lower() or "rejected" in str(error).lower()):
+            state, headline = "needs_key", str(error)
+        else:
+            state, headline = "error", str(error) if error else "Embedding provider not working"
+    elif backfill_running:
+        state, headline = "indexing", f"Indexing memories… {indexed_memories}/{total_memories}"
+    elif needs_backfill and total_memories:
+        state, headline = "indexing", f"{total_memories - indexed_memories} memories waiting to be indexed"
+    else:
+        name = info.name if info else provider_name
+        state, headline = "ready", f"Semantic search on · {name}"
+    return {
+        "state": state,
+        "headline": headline,
+        "total_memories": total_memories,
+        "indexed_memories": indexed_memories,
+        "needs_backfill": needs_backfill,
+        "backfill_running": backfill_running,
     }
 
 
@@ -112,6 +155,8 @@ def embedding_config(req: EmbeddingConfigRequest):
         err_msg = str(e)
         if "API key not valid" in err_msg or "INVALID_ARGUMENT" in err_msg or "API_KEY_INVALID" in err_msg:
             err_msg = "Invalid Gemini API key. Please get a valid API key from https://aistudio.google.com/apikey (Note: Groq keys starting with gsk_ do not work for Gemini embeddings)."
+        elif "429" in err_msg or "quota" in err_msg.lower() or "rate" in err_msg.lower():
+            err_msg = "Provider rate limit hit — wait a minute and retry (free tiers throttle bursts)."
         elif "not found" in err_msg.lower() and "model" in err_msg.lower():
             err_msg = f"{err_msg} (model retired — update backend to gemini-embedding-001)"
         raise HTTPException(status_code=400, detail=f"Validation failed: {err_msg}")
@@ -174,11 +219,41 @@ def embedding_config(req: EmbeddingConfigRequest):
     except Exception:
         pass
 
+    # Auto-backfill: a fresh provider has 0% coverage until old memories are
+    # embedded. Kick it off in the background now so app + MCP hybrid search
+    # go live progressively without a second user action.
+    backfill_started = False
+    if provider_id != "none":
+        try:
+            from smriti.api.rag import (
+                _rag_index_stats, _run_backfill, _backfill_lock, _BACKFILL_STATE,
+            )
+            stats = _rag_index_stats()
+            if stats["total_memories"] > stats["indexed_memories"]:
+                with _backfill_lock():
+                    already = _BACKFILL_STATE.get("running")
+                if not already:
+                    from datetime import datetime as _dt
+                    import threading
+                    with _backfill_lock():
+                        _BACKFILL_STATE.update({
+                            "running": True, "total": 0, "processed": 0, "indexed": 0,
+                            "failed": 0, "started_at": _dt.utcnow().isoformat(),
+                            "finished_at": None, "error": None,
+                        })
+                    t = threading.Thread(target=_run_backfill, args=(10000, False), daemon=True)
+                    t.start()
+                    backfill_started = True
+        except Exception as exc:
+            import sys as _sys2
+            print(f"[smriti] auto-backfill skipped: {exc}", file=_sys2.stderr)
+
     return {
         "ok": True,
         "provider": provider_id,
         "model": info.name,
         "dimension": info.dimension,
+        "backfill_started": backfill_started,
     }
 
 
@@ -197,18 +272,30 @@ def embedding_validate(req: EmbeddingValidateRequest):
 
 @router.post("/api/embedding/ollama-pull")
 def embedding_ollama_pull(req: EmbeddingPullModelRequest):
-    """Pull a model via Ollama API."""
+    """Pull a model via Ollama API. Fails fast when Ollama isn't running."""
     try:
         from smriti.embedding_provider import OllamaProvider
-        message = OllamaProvider.pull_model(req.model, req.api_url)
+        url = (req.api_url or OllamaProvider.DEFAULT_URL).rstrip("/")
+        model = (req.model or OllamaProvider.MODEL).strip()
+        if not OllamaProvider.is_running(url):
+            raise HTTPException(
+                status_code=400,
+                detail=f"Ollama isn't running at {url} — start Ollama first (winget install Ollama.Ollama), then retry.",
+            )
+        message = OllamaProvider.pull_model(model, url)
         return {"ok": True, "message": message}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to pull model: {str(e)}")
 
 
 @router.post("/api/embedding/install-local")
 def embedding_install_local(req: EmbeddingInstallLocalRequest):
-    """Install torch and sentence-transformers for local embedding."""
+    """Install torch and sentence-transformers for local embedding.
+
+    Idempotent: returns ok immediately when the imports already work.
+    """
     from smriti.paths import is_frozen as _is_frozen
     if _is_frozen():
         raise HTTPException(
@@ -217,15 +304,22 @@ def embedding_install_local(req: EmbeddingInstallLocalRequest):
                    "Local embeddings need the full build; use Gemini or Cohere instead.",
         )
     try:
+        import torch  # noqa: F401
+        import sentence_transformers  # noqa: F401
+        return {"ok": True, "message": "Already installed"}
+    except ImportError:
+        pass
+    try:
         import subprocess
+        import sys as _sys
         result = subprocess.run(
-            ["pip", "install", "torch", "sentence-transformers"],
+            [_sys.executable, "-m", "pip", "install", "torch", "sentence-transformers"],
             capture_output=True,
             text=True,
             timeout=600,
         )
         if result.returncode != 0:
-            raise RuntimeError(result.stderr)
+            raise RuntimeError((result.stderr or result.stdout or "pip failed")[-2000:])
         return {"ok": True, "message": "Installed successfully"}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Installation failed: {str(e)}")

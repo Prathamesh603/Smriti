@@ -390,7 +390,9 @@ export const SettingsView: React.FC = () => {
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || 'Failed to save config');
       setEmbKeyState('success');
-      setEmbSavedMsg(`${data.model || embProvider} is on — key checked and saved.`);
+      setEmbSavedMsg(data.backfill_started
+        ? `${data.model || embProvider} is on — indexing older memories in the background.`
+        : `${data.model || embProvider} is on — key checked and saved.`);
       try {
         await fetch(`${API_BASE}/api/setup/complete`, {
           method: 'POST',
@@ -414,7 +416,7 @@ export const SettingsView: React.FC = () => {
       const res = await fetch(`${API_BASE}/api/embedding/ollama-pull`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: 'nomic-embed-text', api_url: 'http://localhost:11434' }),
+        body: JSON.stringify({ model: 'nomic-embed-text', api_url: embApiUrl || 'http://localhost:11434' }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || 'Failed to pull model');
