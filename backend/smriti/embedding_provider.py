@@ -211,10 +211,19 @@ class GeminiProvider(EmbeddingProvider):
         return self.API_URL.format(model=self.MODEL)
 
     def embed(self, text: str) -> List[float]:
-        payload = {
+        payload = json.dumps({
             "content": {"parts": [{"text": text}]},
             "output_dimensionality": self.OUTPUT_DIMENSION,
-        }
+        }).encode()
+        req = urllib.request.Request(
+            self._url(),
+            data=payload,
+            headers={
+                "Content-Type": "application/json",
+                "x-goog-api-key": self.api_key,
+            },
+            method="POST",
+        )
         try:
             body = json.loads(_urlopen_retry(req, timeout=30).decode())
             values = body["embedding"]["values"]
