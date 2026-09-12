@@ -107,7 +107,7 @@ export const BentoGrid: React.FC = () => {
       description: 'Smriti automatically scans your file system, detects your installed editor clients, and configures MCP server settings with a single checkbox click.',
       tag: null,
       visual: (
-        <div style={{
+        <div className="agent-chips" style={{
           marginTop: '20px',
           display: 'grid',
           gridTemplateColumns: 'repeat(3, 1fr)',
@@ -237,6 +237,9 @@ export const BentoGrid: React.FC = () => {
             #features-bento > div > div > div {
               grid-column: span 1 !important;
               grid-row: auto !important;
+            }
+            .agent-chips {
+              grid-template-columns: repeat(2, 1fr) !important;
             }
           }
         `}</style>

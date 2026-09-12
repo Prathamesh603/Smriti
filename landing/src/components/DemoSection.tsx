@@ -225,7 +225,7 @@ export const DemoSection = () => {
           const isActive = tab === tabItem.id;
           const text = sectionTexts[tabItem.id];
           return (
-            <div key={tabItem.id} style={{
+            <div key={tabItem.id} className="demo-split" style={{
               display: isActive ? 'grid' : 'none',
               gridTemplateColumns: '1fr 1.2fr',
               gap: '80px',
@@ -246,7 +246,7 @@ export const DemoSection = () => {
               </div>
 
               {/* Right: visual — horizontal rectangle window */}
-              <div style={{
+              <div className="demo-visual" style={{
                 borderRadius: 24,
                 overflow: 'hidden',
                 boxShadow: '0 20px 60px rgba(0,0,0,0.08)',
@@ -554,6 +554,10 @@ export const DemoSection = () => {
 
         <style>{`
           @keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+          @media (max-width: 900px) {
+            .demo-split { grid-template-columns: 1fr !important; gap: 36px !important; }
+            .demo-visual { height: 420px !important; }
+          }
           @keyframes smritiFade { from { opacity: 0; transform: translateX(-50%) translateY(6px); } to { opacity: 1; transform: translateX(-50%) translateY(0); } }
           @keyframes smritiPop { from { opacity: 0; transform: translateX(-50%) translateY(12px); } to { opacity: 1; transform: translateX(-50%) translateY(0); } }
           @keyframes cursorMove { from { opacity: 0; } 0.05% { opacity: 1; } to { opacity: 1; } }

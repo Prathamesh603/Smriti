@@ -2,7 +2,7 @@ import { Download } from 'lucide-react';
 
 export const CTASection = ({ onDownload }: { onDownload: () => void }) => (
   <section id="download" style={{ background: '#0a0a0a', padding: '96px 0' }}>
-    <div className="wrap" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 80, alignItems: 'center' }}>
+    <div className="wrap cta-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 80, alignItems: 'center' }}>
       {/* Left: text */}
       <div>
         <h2 className="serif rv" style={{ fontSize: 'clamp(32px, 5vw, 56px)', color: '#fff', lineHeight: 1.05, marginBottom: 20 }}>
@@ -21,5 +21,11 @@ export const CTASection = ({ onDownload }: { onDownload: () => void }) => (
         </button>
       </div>
     </div>
+
+    <style>{`
+      @media (max-width: 820px) {
+        .cta-grid { grid-template-columns: 1fr !important; gap: 36px !important; }
+      }
+    `}</style>
   </section>
 );

@@ -75,7 +75,7 @@ export const AppTourSection = () => {
           onMouseLeave={() => setPaused(false)}
         >
           {/* Left: wallpaper panel with curved border */}
-          <div style={{
+          <div className="tour-panel" style={{
             position: 'relative',
             borderRadius: 28,
             overflow: 'hidden',
@@ -163,6 +163,7 @@ export const AppTourSection = () => {
         <style>{`
           @media (max-width: 960px) {
             .tour-grid { grid-template-columns: 1fr !important; gap: 32px !important; }
+            .tour-panel { padding: 20px 20px 16px !important; border-radius: 20px !important; }
           }
         `}</style>
       </div>
