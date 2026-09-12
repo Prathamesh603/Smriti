@@ -2,40 +2,51 @@ import { useState, useEffect } from 'react';
 
 const SLIDES = [
   {
-    id: 'home', label: 'Home', img: '/Desktop_App/Home.png',
+    id: 'home', label: 'Home', img: '/Desktop_App/Home.png', imgDark: '/Desktop_App/Home-dark.png',
     title: 'Your memory at a glance',
     body: 'Totals, connected sources and system health on one calm overview. Green means Smriti is capturing.',
   },
   {
-    id: 'timeline', label: 'Timeline', img: '/Desktop_App/Timeline.png',
+    id: 'timeline', label: 'Timeline', img: '/Desktop_App/Timeline.png', imgDark: '/Desktop_App/Timeline-dark.png',
     title: 'Every memory, in order',
     body: 'Filter by source — ChatGPT, X, Gmail, OpenCode — and scroll the chronological feed of everything saved.',
   },
   {
-    id: 'graph', label: 'Graph', img: '/Desktop_App/Graph.png',
+    id: 'graph', label: 'Graph', img: '/Desktop_App/Graph.png', imgDark: '/Desktop_App/graph-dark.png',
     title: 'See how ideas connect',
     body: 'People, projects and facts link up automatically. Follow an edge to travel between related memories.',
   },
   {
-    id: 'connections', label: 'Connections', img: '/Desktop_App/Connection.png',
+    id: 'connections', label: 'Connections', img: '/Desktop_App/Connection.png', imgDark: '/Desktop_App/connection-dark.png',
     title: 'Every agent, one switchboard',
     body: 'Claude, Cursor, VS Code, OpenCode, Codex and more — live status at a glance, MCP wired in one click.',
   },
   {
-    id: 'apikey', label: 'API Key', img: '/Desktop_App/Settings.png',
+    id: 'apikey', label: 'API Key', img: '/Desktop_App/Settings.png', imgDark: '/Desktop_App/Settings-dark.png',
     title: 'Your keys stay home',
     body: 'Summaries and entity extraction run on a free-tier Groq key that never leaves your machine.',
   },
   {
-    id: 'embedding', label: 'Embedding', img: '/Desktop_App/Settings_Embedding-provider.png',
+    id: 'embedding', label: 'Embedding', img: '/Desktop_App/Settings_Embedding-provider.png', imgDark: '/Desktop_App/setting-embedding-provider-dark.png',
     title: 'Search that understands meaning',
     body: 'Pick Gemini, Cohere, Ollama or a local model, validate inline — then backfill older memories.',
   },
 ];
 
+const isDarkTheme = () => document.documentElement.getAttribute('data-theme') === 'dark';
+
 export const AppTourSection = () => {
   const [active, setActive] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [dark, setDark] = useState(isDarkTheme);
+
+  /* Follow the site theme (Navbar toggle) — tour images only */
+  useEffect(() => {
+    const obs = new MutationObserver(() => setDark(isDarkTheme()));
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    SLIDES.forEach((s) => { const im = new Image(); im.src = s.imgDark; });
+    return () => obs.disconnect();
+  }, []);
 
   /* Auto-rotate; timer resets on manual select */
   useEffect(() => {
@@ -84,7 +95,7 @@ export const AppTourSection = () => {
               {SLIDES.map((s, i) => (
                 <img
                   key={s.id}
-                  src={s.img}
+                  src={dark ? s.imgDark : s.img}
                   alt={`Smriti app — ${s.label}`}
                   loading={i === 0 ? 'eager' : 'lazy'}
                   style={{
