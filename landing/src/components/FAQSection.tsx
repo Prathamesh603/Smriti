@@ -14,7 +14,7 @@ export const FAQSection = () => {
 
   return (
     <section id="faqs" style={{ background: '#fafafa', borderTop: '1px solid #e4e4e7', padding: '96px 0' }}>
-      <div className="wrap" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 80, alignItems: 'start' }}>
+      <div className="wrap faq-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 80, alignItems: 'start' }}>
         {/* Left */}
         <div className="rv">
           <div className="kicker"><span className="kicker-dot" />FAQS</div>
@@ -52,8 +52,6 @@ export const FAQSection = () => {
           ))}
         </div>
       </div>
-
-      <style>{`@media(max-width:768px){div[style*="repeat(2, 1fr)"],.wrap>div{grid-template-columns:1fr!important;gap:40px!important}}`}</style>
     </section>
   );
 };

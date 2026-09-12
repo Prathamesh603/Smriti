@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Sun, Moon } from 'lucide-react';
+import { Sun, Moon, Menu, X } from 'lucide-react';
 
 export const Navbar = () => {
   const [onHero, setOnHero] = useState(true);
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -31,7 +32,7 @@ export const Navbar = () => {
         <img src="/assets/blue_logo_png.png" alt="Smriti Logo" />
         <span>Smriti</span>
       </a>
-      <nav aria-label="Primary navigation">
+      <nav aria-label="Primary navigation" className="glass-nav__links">
         {['Features', 'Pricing', 'FAQs'].map(link => <a key={link} href={`#${link.toLowerCase()}`}>{link}</a>)}
       </nav>
       <button
@@ -57,6 +58,30 @@ export const Navbar = () => {
         {theme === 'light' ? <Moon size={14} /> : <Sun size={14} />}
         <span>{theme === 'light' ? 'Dark' : 'Light'}</span>
       </button>
+      <button
+        className="glass-nav__menu-btn"
+        onClick={() => setMenuOpen(o => !o)}
+        aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+        aria-expanded={menuOpen}
+        style={{
+          background: 'transparent',
+          border: 'none',
+          cursor: 'pointer',
+          color: 'inherit',
+          display: 'none',
+          alignItems: 'center',
+          padding: 6,
+        }}
+      >
+        {menuOpen ? <X size={20} /> : <Menu size={20} />}
+      </button>
+      {menuOpen && (
+        <nav aria-label="Mobile navigation" className="glass-nav__menu">
+          {['Features', 'Pricing', 'FAQs'].map(link => (
+            <a key={link} href={`#${link.toLowerCase()}`} onClick={() => setMenuOpen(false)}>{link}</a>
+          ))}
+        </nav>
+      )}
     </header>
   );
 };
