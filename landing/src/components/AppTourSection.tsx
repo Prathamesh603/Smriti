@@ -79,7 +79,7 @@ export const AppTourSection = () => {
             position: 'relative',
             borderRadius: 28,
             overflow: 'hidden',
-            background: "url('/light-home-bg.png') 50% 60% / cover no-repeat",
+            background: `${dark ? "url('/dark-home-bg.png')" : "url('/light-home-bg.png')"} 50% 60% / cover no-repeat`,
             boxShadow: '0 24px 70px rgba(0,0,0,.12)',
             padding: '40px 40px 26px',
           }}>
