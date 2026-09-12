@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import './index.css';
 import { Navbar } from './components/Navbar';
 import { Hero } from './components/Hero';
@@ -10,8 +10,11 @@ import { PricingSection } from './components/PricingSection';
 import { FAQSection } from './components/FAQSection';
 import { CTASection } from './components/CTASection';
 import { Footer } from './components/Footer';
+import { DownloadModal } from './components/DownloadModal';
 
 export default function App() {
+  const [showDownload, setShowDownload] = useState(false);
+  const openDownload = () => setShowDownload(true);
   /* ── Scroll-reveal observer ── */
   useEffect(() => {
     const obs = new IntersectionObserver(
@@ -26,16 +29,17 @@ export default function App() {
     <>
       <Navbar />
       <main>
-        <Hero />
+        <Hero onDownload={openDownload} />
         <WorkspaceShowcase />
         <DemoSection />
         <AppTourSection />
         <ExtensionSection />
         <PricingSection />
         <FAQSection />
-        <CTASection />
+        <CTASection onDownload={openDownload} />
       </main>
       <Footer />
+      {showDownload && <DownloadModal onClose={() => setShowDownload(false)} />}
     </>
   );
 }

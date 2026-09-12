@@ -1,6 +1,6 @@
 import { Download } from 'lucide-react';
 
-export const CTASection = () => (
+export const CTASection = ({ onDownload }: { onDownload: () => void }) => (
   <section id="download" style={{ background: '#0a0a0a', padding: '96px 0' }}>
     <div className="wrap" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 80, alignItems: 'center' }}>
       {/* Left: text */}
@@ -15,10 +15,10 @@ export const CTASection = () => (
 
       {/* Right: CTA buttons */}
       <div className="rv" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <a href="#" className="btn btn-lg" style={{ background: '#fff', color: '#0a0a0a', borderRadius: 12, gap: 10, justifyContent: 'center' }}>
+        <button onClick={onDownload} className="btn btn-lg" style={{ background: '#fff', color: '#0a0a0a', borderRadius: 12, gap: 10, justifyContent: 'center', cursor: 'pointer' }}>
           <Download size={18} />
           Download for Windows
-        </a>
+        </button>
       </div>
     </div>
   </section>
