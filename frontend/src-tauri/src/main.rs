@@ -625,17 +625,29 @@ fn clamp_current(win: &tauri::WebviewWindow, w: f64, h: f64) -> Result<(), Strin
 
 /// Shrink the floating card to a mini logo widget that stays on screen.
 /// The minimum size is cleared first — it is larger than the widget.
-/// The widget keeps the card's spot, pulled fully on-screen.
+/// The widget is centered on the card, which makes open→minimize an exact
+/// round trip (expand centers the card on the logo), then pulled on-screen.
 #[tauri::command]
 fn shrink_action_center(app: AppHandle) -> Result<(), String> {
     if let Some(win) = app.get_webview_window("action-center") {
+        let s = win.scale_factor().map_err(|e| e.to_string())?;
+        let pos = win.outer_position().map_err(|e| e.to_string())?;
+        let size = win.outer_size().map_err(|e| e.to_string())?;
+        let cx = pos.x as f64 / s + (size.width as f64 / s) / 2.0;
+        let cy = pos.y as f64 / s + (size.height as f64 / s) / 2.0;
         win.set_min_size(None::<tauri::Size>).map_err(|e| e.to_string())?;
         win.set_size(tauri::Size::Logical(tauri::LogicalSize {
             width: CENTER_MINI,
             height: CENTER_MINI,
         }))
         .map_err(|e| e.to_string())?;
-        let _ = clamp_current(&win, CENTER_MINI, CENTER_MINI);
+        let _ = clamp_to_monitor(
+            &win,
+            cx - CENTER_MINI / 2.0,
+            cy - CENTER_MINI / 2.0,
+            CENTER_MINI,
+            CENTER_MINI,
+        );
     }
     Ok(())
 }
