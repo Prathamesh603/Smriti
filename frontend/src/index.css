@@ -355,3 +355,226 @@ code {
   overflow-x: auto;
   margin-top: 8px;
 }
+
+/* ─────────────────────────────────────────────────────────────
+   Action Center floating window — clean Codex-style card.
+   Flat pure-white surface, light-gray chrome, no scenery, no frost.
+   Tighter 10px outer corners.
+   ───────────────────────────────────────────────────────────── */
+.ac-glass {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+  border: 1px solid #e5e5e5;
+  /* Edge-to-edge with the window: the border alone defines the edge.
+     Outer shadows are clipped by the window bounds. */
+  border-radius: 20px;
+  overflow: hidden;
+  color-scheme: light;
+}
+
+/* Applied synchronously for the separate webview so the application page
+   background never paints beneath the card. */
+html:has(.ac-glass),
+body:has(.ac-glass),
+#root:has(.ac-glass) {
+  background: transparent !important;
+}
+
+[data-theme='dark'] .ac-glass {
+  background: var(--surface);
+  border-color: var(--border);
+  color-scheme: dark;
+}
+
+/* ── Action Center window motion: quick, smooth, medium-paced ────── */
+@keyframes ac-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes ac-out {
+  from { opacity: 1; transform: translateY(0) scale(1); }
+  to { opacity: 0; transform: translateY(8px) scale(0.97); }
+}
+
+@keyframes ac-mini-in {
+  from { opacity: 0; transform: scale(0.6); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+.ac-glass.ac-enter {
+  animation: ac-in 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ac-glass.ac-exit {
+  animation: ac-out 170ms cubic-bezier(0.4, 0, 0.6, 1) forwards;
+}
+
+.ac-mini-pop {
+  animation: ac-mini-in 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ac-topbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px 4px;
+  cursor: grab;
+  user-select: none;
+}
+
+.ac-topbar:active {
+  cursor: grabbing;
+}
+
+.ac-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 12px 8px;
+  padding: 9px 14px;
+  background: #f4f4f5;
+  border: 1px solid #e5e5e5;
+  border-radius: 999px;
+}
+
+[data-theme='dark'] .ac-search {
+  background: var(--surface-secondary);
+  border-color: var(--border);
+}
+
+.ac-search input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  font-size: 14px;
+  color: var(--text-primary);
+  font-family: inherit;
+}
+
+.ac-search input::placeholder {
+  color: var(--text-tertiary);
+}
+
+.ac-tabs {
+  display: flex;
+  gap: 2px;
+  margin: 0 12px 8px;
+  padding: 3px;
+  background: #f4f4f5;
+  border: 1px solid #e5e5e5;
+  border-radius: 11px;
+}
+
+[data-theme='dark'] .ac-tabs {
+  background: var(--surface-secondary);
+  border-color: var(--border);
+}
+
+.ac-tab {
+  flex: 1;
+  border: none;
+  background: transparent;
+  border-radius: 8px;
+  padding: 6px 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-family: inherit;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ac-tab.active {
+  background: rgba(255, 255, 255, 0.95);
+  color: var(--text-primary);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+}
+
+[data-theme='dark'] .ac-tab.active {
+  background: var(--border);
+  color: var(--text-primary);
+  box-shadow: none;
+}
+
+.ac-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 12px 8px;
+}
+
+/* Opened-card detail — clear distance from the search bar above. */
+.ac-detail {
+  margin-top: 10px;
+}
+
+.ac-row {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
+  padding: 9px 10px;
+  border-radius: 12px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.75) 0%, rgba(255, 255, 255, 0) 55%),
+    rgba(255, 255, 255, 0.6);
+  backdrop-filter: blur(14px) saturate(1.5);
+  -webkit-backdrop-filter: blur(14px) saturate(1.5);
+  border: 1px solid rgba(0, 0, 0, 0.07);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 2px rgba(0, 0, 0, 0.05);
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+[data-theme='dark'] .ac-row {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0) 55%),
+    rgba(27, 27, 29, 0.6);
+  backdrop-filter: blur(14px) saturate(1.4);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  border-color: var(--border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+
+.ac-row:hover {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.8) 0%, rgba(255, 255, 255, 0) 55%),
+    rgba(244, 244, 245, 0.75);
+  border-color: #c8c8ce;
+}
+
+[data-theme='dark'] .ac-row:hover {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0) 55%),
+    rgba(39, 39, 42, 0.7);
+  border-color: #52525b;
+}
+
+.ac-row.focused {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.8) 0%, rgba(255, 255, 255, 0) 55%),
+    rgba(244, 244, 245, 0.75);
+  border-color: #c8c8ce;
+}
+
+[data-theme='dark'] .ac-row.focused {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0) 55%),
+    rgba(39, 39, 42, 0.7);
+  border-color: #52525b;
+}
+
