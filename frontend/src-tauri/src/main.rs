@@ -488,6 +488,7 @@ fn open_action_center_inner(app: &AppHandle) -> Result<(), String> {
         let _ = win.unminimize();
         // A hidden mini widget comes back as the full card.
         let _ = restore_action_center_size(&win);
+        let _ = clamp_current(&win, CENTER_FULL_W, CENTER_FULL_H);
         let _ = win.set_focus();
         return Ok(());
     }
@@ -548,42 +549,112 @@ fn open_action_center(app: AppHandle) -> Result<(), String> {
     open_action_center_inner(&app)
 }
 
+/// Full card + mini widget geometry (logical px).
+const CENTER_FULL_W: f64 = 320.0;
+const CENTER_FULL_H: f64 = 500.0;
+const CENTER_MIN_W: f64 = 300.0;
+const CENTER_MIN_H: f64 = 440.0;
+const CENTER_MINI: f64 = 64.0;
+
 /// Restore the full card size (used when revealing the window and when
 /// expanding back from the mini logo widget).
 fn restore_action_center_size(win: &tauri::WebviewWindow) -> Result<(), String> {
     win.set_size(tauri::Size::Logical(tauri::LogicalSize {
-        width: 320.0,
-        height: 500.0,
+        width: CENTER_FULL_W,
+        height: CENTER_FULL_H,
     }))
     .map_err(|e| e.to_string())?;
     win.set_min_size(Some(tauri::Size::Logical(tauri::LogicalSize {
-        width: 300.0,
-        height: 440.0,
+        width: CENTER_MIN_W,
+        height: CENTER_MIN_H,
     })))
     .map_err(|e| e.to_string())?;
     Ok(())
 }
 
+/// Current top-left in logical px plus the scale factor.
+fn logical_pos(win: &tauri::WebviewWindow) -> Result<(f64, f64, f64), String> {
+    let s = win.scale_factor().map_err(|e| e.to_string())?;
+    let p = win.outer_position().map_err(|e| e.to_string())?;
+    Ok((p.x as f64 / s, p.y as f64 / s, s))
+}
+
+/// Move a w×h (logical) rect with desired top-left (x, y) so it stays
+/// fully on the window's current monitor.
+fn clamp_to_monitor(
+    win: &tauri::WebviewWindow,
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+) -> Result<(), String> {
+    let monitor = win
+        .current_monitor()
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "no current monitor".to_string())?;
+    let mpos = monitor.position();
+    let msize = monitor.size();
+    let s = win.scale_factor().map_err(|e| e.to_string())?;
+    let (mx, my) = (mpos.x as f64, mpos.y as f64);
+    let (mw, mh) = (msize.width as f64, msize.height as f64);
+    let (pw, ph) = (w * s, h * s);
+    let mut px = x * s;
+    let mut py = y * s;
+    if pw < mw {
+        px = px.clamp(mx, mx + mw - pw);
+    } else {
+        px = mx;
+    }
+    if ph < mh {
+        py = py.clamp(my, my + mh - ph);
+    } else {
+        py = my;
+    }
+    win.set_position(tauri::Position::Physical(tauri::PhysicalPosition {
+        x: px as i32,
+        y: py as i32,
+    }))
+    .map_err(|e| e.to_string())
+}
+
+/// Keep the window where it is, just pulled fully on-screen.
+fn clamp_current(win: &tauri::WebviewWindow, w: f64, h: f64) -> Result<(), String> {
+    let (x, y, _) = logical_pos(win)?;
+    clamp_to_monitor(win, x, y, w, h)
+}
+
 /// Shrink the floating card to a mini logo widget that stays on screen.
 /// The minimum size is cleared first — it is larger than the widget.
+/// The widget keeps the card's spot, pulled fully on-screen.
 #[tauri::command]
 fn shrink_action_center(app: AppHandle) -> Result<(), String> {
     if let Some(win) = app.get_webview_window("action-center") {
         win.set_min_size(None::<tauri::Size>).map_err(|e| e.to_string())?;
         win.set_size(tauri::Size::Logical(tauri::LogicalSize {
-            width: 64.0,
-            height: 64.0,
+            width: CENTER_MINI,
+            height: CENTER_MINI,
         }))
         .map_err(|e| e.to_string())?;
+        let _ = clamp_current(&win, CENTER_MINI, CENTER_MINI);
     }
     Ok(())
 }
 
-/// Restore the floating card from the mini logo widget.
+/// Restore the floating card from the mini logo widget. The card is
+/// centered on the logo (so a corner-parked logo doesn't push it
+/// off-screen) and clamped fully onto the monitor.
 #[tauri::command]
 fn expand_action_center(app: AppHandle) -> Result<(), String> {
     if let Some(win) = app.get_webview_window("action-center") {
+        let (lx, ly, _) = logical_pos(&win)?;
         restore_action_center_size(&win)?;
+        let _ = clamp_to_monitor(
+            &win,
+            lx + CENTER_MINI / 2.0 - CENTER_FULL_W / 2.0,
+            ly + CENTER_MINI / 2.0 - CENTER_FULL_H / 2.0,
+            CENTER_FULL_W,
+            CENTER_FULL_H,
+        );
         let _ = win.set_focus();
     }
     Ok(())
