@@ -4,6 +4,7 @@ import { Navbar } from './components/Navbar';
 import { Hero } from './components/Hero';
 import { WorkspaceShowcase } from './components/WorkspaceShowcase';
 import { DemoSection } from './components/DemoSection';
+import { ActionCenterSection } from './components/ActionCenterSection';
 import { AppTourSection } from './components/AppTourSection';
 import { ExtensionSection } from './components/ExtensionSection';
 import { PricingSection } from './components/PricingSection';
@@ -32,6 +33,7 @@ export default function App() {
         <Hero onDownload={openDownload} />
         <WorkspaceShowcase />
         <DemoSection />
+        <ActionCenterSection />
         <AppTourSection />
         <ExtensionSection />
         <PricingSection />
