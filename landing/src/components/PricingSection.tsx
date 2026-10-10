@@ -56,7 +56,7 @@ const plans = [
   },
 ];
 
-export const PricingSection = () => {
+export const PricingSection = ({ onDownload }: { onDownload: () => void }) => {
   return (
     <section id="pricing" style={{ background: '#fff', borderTop: '1px solid #e4e4e7', padding: '96px 0' }}>
       <div className="wrap">
@@ -130,20 +130,20 @@ export const PricingSection = () => {
                     {plan.cta}
                   </span>
                 ) : (
-                <a href={`#${plan.id}`} style={{
+                <button type="button" onClick={onDownload} style={{
                   display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
                   background: plan.highlight ? '#fff' : '#0a0a0a',
                   color: plan.highlight ? '#0a0a0a' : '#fff',
                   border: 'none', borderRadius: 10, padding: '12px 20px',
                   fontWeight: 650, fontSize: 14, fontFamily: 'Inter, sans-serif',
-                  textDecoration: 'none', transition: 'opacity 0.15s'
+                  width: '100%', cursor: 'pointer', textDecoration: 'none', transition: 'opacity 0.15s'
                 }}
                 onMouseEnter={e => (e.currentTarget.style.opacity = '0.85')}
                 onMouseLeave={e => (e.currentTarget.style.opacity = '1')}
                 >
                   {plan.cta}
                   <ArrowRight size={15} />
-                </a>
+                </button>
                 )}
               </div>
             </div>

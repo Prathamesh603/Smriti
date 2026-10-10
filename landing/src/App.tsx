@@ -36,7 +36,7 @@ export default function App() {
         <ActionCenterSection />
         <AppTourSection />
         <ExtensionSection />
-        <PricingSection />
+        <PricingSection onDownload={openDownload} />
         <FAQSection />
         <CTASection onDownload={openDownload} />
       </main>

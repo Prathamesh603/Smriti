@@ -1,4 +1,20 @@
-# React + TypeScript + Vite
+# Smriti landing page
+
+Download buttons open a launch countdown and an email-only waitlist. The shared
+deadline is October 14, 2026 at 6 PM IST, defined in `src/launch.ts`; update the
+matching date text in `src/components/DownloadModal.tsx` if the launch moves.
+After the deadline the popup shows a release-pending message, not a download.
+
+Waitlist submissions POST to FormSubmit and are delivered to
+`mrprathamesh085@gmail.com`. On the first submission, the inbox owner must confirm
+FormSubmit's activation email. Complete that activation on the deployed site
+before inviting visitors. FormSubmit handles CAPTCHA and the confirmation page;
+the landing page does not store email addresses or send launch announcements.
+See https://formsubmit.co/ for service setup details.
+
+Run `npm ci`, then `npm run dev` for development or `npm run build` for production.
+
+## Vite template notes
 
 This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
 

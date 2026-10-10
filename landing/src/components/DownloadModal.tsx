@@ -1,79 +1,74 @@
-import { useEffect } from 'react';
-import { X, ShieldAlert, Star } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowRight, Sparkles, Star, X } from 'lucide-react';
+import { getCountdown, LAUNCH_AT } from '../launch';
 
-const REPO_URL = 'https://github.com/Prathamesh603/Smriti';
+const WAITLIST_EMAIL = 'mrprathamesh085@gmail.com';
 
 export const DownloadModal = ({ onClose }: { onClose: () => void }) => {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [remaining, setRemaining] = useState(() => getCountdown(Date.now()));
+
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
+    const previouslyFocused = document.activeElement;
+    dialog.current?.showModal();
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+    const timer = window.setInterval(() => setRemaining(getCountdown(Date.now())), 1000);
     return () => {
-      window.removeEventListener('keydown', onKey);
+      window.clearInterval(timer);
       document.body.style.overflow = prev;
+      if (previouslyFocused instanceof HTMLElement) previouslyFocused.focus();
     };
-  }, [onClose]);
+  }, []);
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Before you download"
-      onClick={onClose}
-      style={{
-        position: 'fixed', inset: 0, zIndex: 200,
-        background: 'rgba(0,0,0,0.55)',
-        display: 'flex', alignItems: 'center', justifyContent: 'center',
-        padding: 20,
-      }}
+    <dialog
+      ref={dialog}
+      className="launch-modal"
+      aria-labelledby="launch-title"
+      aria-describedby="launch-description"
+      onCancel={onClose}
+      onClick={e => { if (e.target === e.currentTarget) onClose(); }}
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        style={{
-          background: '#fff', color: '#1a1a1a', borderRadius: 16,
-          maxWidth: 480, width: '100%', padding: 28,
-          boxShadow: '0 24px 64px rgba(0,0,0,0.35)',
-          maxHeight: '90vh', overflowY: 'auto',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, marginBottom: 8 }}>
-          <div style={{
-            width: 36, height: 36, borderRadius: 10, flexShrink: 0,
-            background: '#fef3c7', display: 'flex', alignItems: 'center', justifyContent: 'center',
-            color: '#b45309',
-          }}>
-            <ShieldAlert size={18} />
-          </div>
-          <div style={{ flex: 1 }}>
-            <h3 style={{ fontSize: 19, fontWeight: 700, margin: 0 }}>Under production</h3>
-            <p style={{ fontSize: 12, color: '#6b7280', margin: '2px 0 0' }}>Smriti for Windows · coming soon</p>
-          </div>
-          <button
-            onClick={onClose}
-            aria-label="Close"
-            style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: '#6b7280', padding: 4 }}
-          >
-            <X size={18} />
-          </button>
-        </div>
-
-        <p style={{ fontSize: 14, lineHeight: 1.65, color: '#374151', margin: '12px 0 20px' }}>
-          Smriti is currently under production. The download will show up here
-          as soon as the first stable build is ready — star the repo to get notified.
+      <div className="launch-modal__card">
+        <button type="button" className="launch-modal__close" onClick={onClose} aria-label="Close launch countdown">
+          <X size={20} />
+        </button>
+        <div className="launch-modal__badge"><span /> THE COUNTDOWN IS ON</div>
+        <div className="launch-modal__icon" aria-hidden="true"><Sparkles size={28} /></div>
+        <h2 id="launch-title">Your AI’s next<br /><span>chapter starts here.</span></h2>
+        <p id="launch-description" className="launch-modal__description">
+          We’re putting the final touches on Smriti for Windows.
+          Join the waitlist and be first to hear when it’s ready.
         </p>
-
-        <a
-          href={REPO_URL}
-          target="_blank"
-          rel="noreferrer"
-          className="btn btn-lg"
-          style={{ background: '#0a0a0a', color: '#fff', borderRadius: 12, gap: 10, justifyContent: 'center', width: '100%', textDecoration: 'none' }}
-        >
-          <Star size={18} />
-          Star on GitHub
+        {remaining.total > 0 ? (
+          <>
+            <div className="launch-countdown" role="timer" aria-label="Time until the planned launch">
+              {(['days', 'hours', 'minutes', 'seconds'] as const).map(unit => (
+                <div key={unit} className="launch-countdown__unit">
+                  <strong>{String(remaining[unit]).padStart(2, '0')}</strong>
+                  <span>{unit}</span>
+                </div>
+              ))}
+            </div>
+            <p className="launch-modal__date">Planned launch · <time dateTime={LAUNCH_AT}>October 14, 2026 · 6 PM IST</time></p>
+          </>
+        ) : (
+          <p className="launch-modal__ready" role="status">The countdown is complete. Stay tuned for the release!</p>
+        )}
+        <form className="launch-waitlist" action={`https://formsubmit.co/${WAITLIST_EMAIL}`} method="POST">
+          <input type="hidden" name="_subject" value="New Smriti launch waitlist signup" />
+          <input type="hidden" name="_template" value="table" />
+          <input type="text" name="_honey" tabIndex={-1} autoComplete="off" className="launch-waitlist__honeypot" aria-hidden="true" />
+          <label htmlFor="waitlist-email">Be there from day one.</label>
+          <input id="waitlist-email" name="email" type="email" placeholder="Your email address" autoComplete="email" required maxLength={254} aria-describedby="waitlist-note" />
+          <button type="submit">Join the waitlist <ArrowRight size={18} aria-hidden="true" /></button>
+          <p id="waitlist-note">Just launch news. No spam. Signup handled by FormSubmit.</p>
+        </form>
+        <a className="launch-modal__github" href="https://github.com/Prathamesh603/Smriti" target="_blank" rel="noreferrer">
+          <Star size={14} aria-hidden="true" /> Follow the build on GitHub <ArrowRight size={14} aria-hidden="true" />
         </a>
       </div>
-    </div>
+    </dialog>
   );
 };

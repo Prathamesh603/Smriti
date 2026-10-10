@@ -103,3 +103,33 @@ section { padding: 96px 0; }.kicker { display: inline-flex; align-items: center;
 .workspace__features span::before { content: '✦'; margin-right: .45rem; color: #39a6db; }
 @media (max-width: 860px) { .laptop { width: min(88vw, 760px); }.workspace__features { flex-direction: column; gap: .7rem; } }
 @media (prefers-reduced-motion: reduce) { .workspace__marquee-inner { animation: none; } }
+
+/* Launch countdown and waitlist */
+.launch-modal { position: fixed; inset: 0; margin: auto; width: min(520px, calc(100% - 32px)); max-height: calc(100svh - 32px); padding: 0; border: 1px solid #dce4ef; border-radius: 28px; background: #f9fbff; color: #17243b; box-shadow: 0 30px 100px #08183055; overflow-y: auto; }
+.launch-modal::backdrop { background: #071124a6; backdrop-filter: blur(8px); }
+.launch-modal__card { position: relative; padding: 32px 36px 24px; text-align: center; background: radial-gradient(ellipse at 50% 0, #dceaff 0, transparent 55%); }
+.launch-modal__close { position: absolute; top: 14px; right: 14px; display: grid; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 50%; background: #ffffffb3; color: #52617a; cursor: pointer; }
+.launch-modal__badge { display: inline-flex; align-items: center; gap: 8px; padding: 6px 11px; border: 1px solid #c9daf5; border-radius: 30px; color: #315f9c; font: 500 10px 'IBM Plex Mono', monospace; letter-spacing: .09em; }
+.launch-modal__badge span { width: 6px; height: 6px; background: #3d82ed; border-radius: 50%; box-shadow: 0 0 0 4px #3d82ed15; }
+.launch-modal__icon { display: grid; place-items: center; width: 48px; height: 48px; margin: 18px auto 14px; border: 1px solid #fff; border-radius: 18px; background: #ffffffa6; color: #3976d4; box-shadow: 0 8px 28px #3976d41a; }
+.launch-modal h2 { color: #17243b; font-size: clamp(28px, 6vw, 36px); font-weight: 600; line-height: 1.13; letter-spacing: -.045em; }
+.launch-modal h2 span { color: #3976d4; }
+.launch-modal__description { max-width: 370px; margin: 14px auto 20px; color: #627089; font-size: 14px; line-height: 1.7; }
+.launch-countdown { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.launch-countdown__unit { padding: 16px 4px 12px; border: 1px solid #dfe7f3; border-radius: 15px; background: #ffffffc9; box-shadow: 0 4px 12px #192f4d04; }
+.launch-countdown__unit strong { display: block; color: #17243b; font: 500 clamp(26px, 7vw, 38px)/1.1 'IBM Plex Mono', monospace; font-variant-numeric: tabular-nums; }
+.launch-countdown__unit span { display: block; margin-top: 9px; color: #718099; font-size: 10px; text-transform: uppercase; letter-spacing: .08em; }
+.launch-modal__date { margin: 12px 0 20px; color: #718099; font-size: 11px; }
+.launch-modal__ready { margin: 24px 0; padding: 16px; border-radius: 12px; background: #e7f0ff; color: #315f9c; font-size: 14px; }
+.launch-waitlist { display: flex; flex-direction: column; gap: 10px; text-align: left; }
+.launch-waitlist label { color: #243650; font-size: 14px; font-weight: 600; }
+.launch-waitlist input[type='email'] { width: 100%; min-height: 50px; padding: 13px 16px; border: 1px solid #d4deed; border-radius: 12px; background: #fff; color: #17243b; font: inherit; font-size: 14px; }
+.launch-waitlist input::placeholder { color: #7a879a; }
+.launch-waitlist button { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 50px; padding: 13px 16px; border: 0; border-radius: 12px; background: #2464d5; color: #fff; font: 600 14px 'Inter', sans-serif; cursor: pointer; box-shadow: 0 6px 18px #2464d524; transition: background .18s; }
+.launch-waitlist button:hover { background: #1b51b2; }
+.launch-waitlist p { text-align: center; color: #718099; font-size: 10px; line-height: 1.6; }
+.launch-waitlist__honeypot { display: none; }
+.launch-modal__github { display: inline-flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 7px; margin-top: 18px; color: #627089; font-size: 12px; text-decoration: none; }
+.launch-modal__github:hover { color: #2464d5; }
+.launch-modal :is(button, input, a):focus-visible { outline: 3px solid #4387ef; outline-offset: 3px; }
+@media (max-width: 420px) { .launch-modal__card { padding: 40px 20px 24px; } .launch-countdown { gap: 6px; } .launch-countdown__unit span { font-size: 9px; letter-spacing: .02em; } }
